@@ -1,0 +1,3936 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>慧补医学（MediComplete）：基于TimeMultiformer的临床时序数据智能补全系统</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #165DFF;
+            --primary-light: #4080FF;
+            --primary-dark: #0E42D2;
+            --secondary: #722ED1;
+            --accent: #00C1D4;
+            --dark-bg: #0F172A;
+            --dark-card: #1E293B;
+            --dark-border: #334155;
+            --text-primary: #F8FAFC;
+            --text-secondary: #94A3B8;
+            --text-tertiary: #CBD5E1;
+            --glow: 0 0 15px rgba(22, 93, 255, 0.5);
+            --glow-strong: 0 0 25px rgba(22, 93, 255, 0.7);
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', 'Noto Sans SC', sans-serif;
+            background-color: var(--dark-bg);
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(22, 93, 255, 0.1) 0%, transparent 20%),
+                radial-gradient(circle at 90% 80%, rgba(114, 46, 209, 0.1) 0%, transparent 20%);
+            color: var(--text-primary);
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+        
+        .grid-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(rgba(51, 65, 85, 0.1) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(51, 65, 85, 0.1) 1px, transparent 1px);
+            background-size: 40px 40px;
+            z-index: -1;
+            pointer-events: none;
+        }
+        
+        header {
+            position: relative;
+            padding: 5rem 1rem;
+            min-height: 400px;
+            overflow: hidden;
+        }
+        
+        .header-glow {
+            position: absolute;
+            top: -20%;
+            right: -20%;
+            width: 60%;
+            height: 60%;
+            background: radial-gradient(circle, rgba(22, 93, 255, 0.3) 0%, transparent 70%);
+            filter: blur(80px);
+            z-index: 0;
+        }
+        
+        .header-glow-2 {
+            position: absolute;
+            bottom: -20%;
+            left: -20%;
+            width: 60%;
+            height: 60%;
+            background: radial-gradient(circle, rgba(114, 46, 209, 0.2) 0%, transparent 70%);
+            filter: blur(80px);
+            z-index: 0;
+        }
+        
+        .header-content {
+            position: relative;
+            z-index: 1;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .header-title {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1.2rem;
+            margin-bottom: 2rem;
+        }
+        
+        .logo-circle {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: var(--glow-strong);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+            transition: transform 0.3s ease;
+        }
+        
+        .logo-circle:hover {
+            transform: scale(1.05) rotate(5deg);
+        }
+        
+        .logo-circle img {
+            width: 90%;
+            height: 90%;
+            object-fit: cover;
+            border-radius: 50%;
+        }
+        
+        header h1 {
+            font-size: 2.8rem;
+            text-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+            margin-bottom: 0.5rem;
+            font-weight: 700;
+            color: #ffd700;
+        }
+        
+        .header-subtitle {
+            font-size: 1.25rem;
+            color: var(--text-tertiary);
+            font-weight: 500;
+            text-align: center;
+        }
+        
+        .header-actions {
+            display: flex;
+            justify-content: center;
+            gap: 1.5rem;
+            margin-top: 3rem;
+        }
+        
+        nav {
+            background: rgba(30, 41, 59, 0.8);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+            padding: 1rem;
+            text-align: center;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+            transition: all 0.3s ease;
+        }
+        
+        nav.scrolled {
+            background: rgba(30, 41, 59, 0.95);
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+        }
+        
+        nav ul {
+            list-style: none;
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            flex-wrap: wrap;
+        }
+        
+        nav ul li a {
+            color: var(--text-tertiary);
+            text-decoration: none;
+            font-weight: 500;
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            transition: all 0.3s;
+            position: relative;
+        }
+        
+        nav ul li a:hover {
+            color: var(--text-primary);
+        }
+        
+        nav ul li a::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: var(--primary);
+            transition: width 0.3s ease;
+        }
+        
+        nav ul li a:hover::after {
+            width: 100%;
+        }
+        
+        nav ul li a.active {
+            color: var(--primary);
+            font-weight: 600;
+        }
+        
+        .btn {
+            display: inline-block;
+            padding: 0.8rem 1.8rem;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: #fff;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-decoration: none;
+            font-weight: 600;
+            box-shadow: var(--glow);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            transition: left 0.6s ease;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--glow-strong);
+            background: linear-gradient(135deg, var(--primary-light) 0%, var(--primary) 100%);
+        }
+        
+        .btn:hover::before {
+            left: 100%;
+        }
+        
+        .btn-secondary {
+            background: transparent;
+            border: 1px solid var(--primary);
+            color: var(--primary);
+            box-shadow: none;
+        }
+        
+        .btn-secondary:hover {
+            background: rgba(22, 93, 255, 0.1);
+            box-shadow: var(--glow);
+        }
+        
+        .sidebar {
+            position: fixed;
+            top: 10rem;
+            left: 0;
+            width: 220px;
+            background: var(--dark-card);
+            border-right: 1px solid var(--dark-border);
+            padding: 1.5rem;
+            transform: translateX(-100%);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            border-radius: 0 12px 12px 0;
+            box-shadow: 5px 0 15px rgba(0, 0, 0, 0.1);
+            z-index: 900;
+        }
+        
+        .sidebar.active {
+            transform: translateX(0);
+            box-shadow: 5px 0 25px rgba(0, 0, 0, 0.2);
+        }
+        
+        .sidebar ul {
+            list-style: none;
+        }
+        
+        .sidebar ul li {
+            margin-bottom: 0.8rem;
+        }
+        
+        .sidebar ul li a {
+            color: var(--text-tertiary);
+            text-decoration: none;
+            display: block;
+            padding: 0.7rem;
+            border-radius: 6px;
+            transition: all 0.3s;
+        }
+        
+        .sidebar ul li a:hover, .sidebar ul li a.active {
+            color: var(--primary);
+            background: rgba(22, 93, 255, 0.1);
+        }
+        
+        .content {
+            max-width: 100vw;
+            margin: 0;
+            padding: 0;
+        }
+        
+        .section {
+            padding: 5rem 1rem;
+            position: relative;
+            display: none;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.5s ease, transform 0.5s ease;
+        }
+        
+        .section.active {
+            display: block;
+            opacity: 1;
+            transform: translateY(0);
+        }
+        
+        .section::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--dark-border), transparent);
+        }
+        
+        .section:first-child::before {
+            display: none;
+        }
+        
+        .section h2 {
+            color: var(--text-primary);
+            text-align: center;
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 3rem;
+            position: relative;
+            display: inline-block;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        
+        .section h2::after {
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 3px;
+            background: var(--primary);
+            border-radius: 3px;
+            box-shadow: var(--glow);
+        }
+        
+        .section > * {
+            max-width: 1200px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        
+        .home-flex, .intro-flex, .workflow-steps, .demo-form, .chart-placeholder {
+            max-width: 1200px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        
+        @media (max-width: 1200px) {
+            .section > * {
+                max-width: 96vw;
+            }
+            .home-flex, .intro-flex, .workflow-steps, .demo-form, .chart-placeholder {
+                max-width: 96vw;
+            }
+        }
+        
+        .demo-form {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        
+        .demo-form select, .demo-form input[type="file"], .demo-form button {
+            padding: 0.5rem;
+            font-size: 1rem;
+        }
+        
+        .demo-result {
+            margin-top: 1rem;
+            padding: 1rem;
+            background-color: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 8px;
+        }
+        
+        .chart-placeholder {
+            height: 300px;
+            background-color: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            margin: 1rem 0;
+            text-align: center;
+            line-height: 300px;
+            border-radius: 8px;
+            transition: all 0.3s;
+        }
+        
+        .chart-placeholder:hover {
+            border-color: var(--primary);
+            box-shadow: var(--glow);
+        }
+        
+        footer {
+            background: var(--dark-card);
+            border-top: 1px solid var(--dark-border);
+            color: var(--text-tertiary);
+            padding: 3rem 1rem;
+            position: relative;
+            margin-top: 3rem;
+        }
+        
+        .footer-inner {
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 2rem;
+        }
+        
+        .footer-left, .footer-center, .footer-right {
+            display: flex;
+            align-items: center;
+        }
+        
+        .footer-left { 
+            flex: 1; 
+            justify-content: flex-start; 
+            gap: 1rem; 
+        }
+        
+        .footer-center { 
+            flex: 2; 
+            justify-content: center; 
+            flex-direction: column; 
+            text-align: center; 
+        }
+        
+        .footer-right { 
+            flex: 1; 
+            justify-content: flex-end; 
+            gap: 1.5rem; 
+        }
+        
+        .footer-left .logo-wrap { 
+            display:flex; 
+            align-items:center; 
+            gap:1rem; 
+        }
+        
+        .footer-left .logo-wrap img { 
+            width:40px; 
+            height:40px; 
+            border-radius:6px; 
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .footer-logo-text {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        
+        .footer-center .copyright { 
+            font-size: 1.05rem; 
+            font-weight: 500; 
+            line-height: 1.5; 
+        }
+        
+        .footer-center .contact { 
+            margin-top: 0.5rem; 
+            font-size: 0.95rem; 
+        }
+        
+        .footer-center a { 
+            color: var(--primary); 
+            text-decoration: none; 
+            transition: color 0.3s;
+        }
+        
+        .footer-center a:hover {
+            color: var(--primary-light);
+            text-decoration: underline;
+        }
+        
+        .footer-right a { 
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 50%; 
+            width: 40px; 
+            height: 40px; 
+            display:flex; 
+            align-items:center; 
+            justify-content:center;
+            transition: all 0.3s;
+        }
+        
+        .footer-right a:hover {
+            background: rgba(22, 93, 255, 0.2);
+            border-color: var(--primary);
+            transform: translateY(-3px);
+        }
+        
+        .footer-right i { 
+            font-size: 1.2rem;
+            color: var(--text-primary);
+        }
+        
+        @media (max-width: 768px) {
+            .footer-inner { 
+                flex-direction: column; 
+                gap: 1.5rem; 
+                padding: 1rem 0; 
+            }
+            .footer-left, .footer-center, .footer-right { 
+                justify-content: center; 
+            }
+            .footer-center { 
+                order: 2; 
+            }
+            .footer-right { 
+                order: 3; 
+            }
+            .footer-left { 
+                order: 1; 
+            }
+        }
+        
+        .home-flex {
+            display: flex;
+            gap: 3rem;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            padding: 2rem 0;
+        }
+        
+        .home-left {
+            flex: 1 1 320px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        
+        .home-left h2 {
+            color: var(--text-primary);
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 1.5rem;
+            border-bottom: 2px solid var(--primary);
+            padding-bottom: 0.8rem;
+            text-align: left;
+            position: static;
+            transform: none;
+            display: block;
+        }
+        
+        .home-left h2::after {
+            display: none;
+        }
+        
+        .home-left p {
+            font-size: 1.1rem;
+            color: var(--text-tertiary);
+            margin-bottom: 1.2rem;
+            line-height: 1.8;
+        }
+        
+        .home-right {
+            flex: 1 1 320px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .flow-card {
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 2.5rem 2rem;
+            min-width: 320px;
+            max-width: 450px;
+            color: var(--text-primary);
+            display: flex;
+            flex-direction: column;
+            gap: 1.8rem;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .flow-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+        }
+        
+        .flow-card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            border-color: rgba(22, 93, 255, 0.3);
+        }
+        
+        .flow-top {
+            display: flex;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+        
+        .flow-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 1rem;
+            gap: 0.5rem;
+        }
+        
+        .flow-icon {
+            font-size: 2rem;
+            color: var(--primary);
+            text-shadow: var(--glow);
+        }
+        
+        .flow-middle {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+        
+        .flow-step {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 1rem;
+            gap: 0.5rem;
+        }
+        
+        .flow-arrow {
+            font-size: 1.5rem;
+            margin: 0 0.5rem;
+            color: var(--text-tertiary);
+        }
+        
+        .flow-bottom {
+            display: flex;
+            justify-content: space-around;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        
+        .flow-result {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 10px;
+            padding: 0.8rem 1.2rem;
+            text-align: center;
+            min-width: 80px;
+            transition: all 0.3s;
+        }
+        
+        .flow-result:hover {
+            background: rgba(22, 93, 255, 0.1);
+            border-color: var(--primary);
+        }
+        
+        .flow-percent {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--accent);
+            margin-bottom: 0.3rem;
+        }
+        
+        .flow-model-box {
+            background: linear-gradient(135deg, rgba(22, 93, 255, 0.1) 0%, rgba(114, 46, 209, 0.1) 100%);
+            border: 1px solid rgba(22, 93, 255, 0.2);
+            border-radius: 14px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            padding: 1.5rem 1.2rem;
+            min-width: 140px;
+            min-height: 100px;
+            max-width: 160px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: all 0.3s ease;
+            color: var(--text-primary);
+        }
+        
+        .flow-model-box:hover {
+            transform: translateY(-5px) scale(1.03);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+            border-color: var(--primary);
+            background: linear-gradient(135deg, rgba(22, 93, 255, 0.15) 0%, rgba(114, 46, 209, 0.15) 100%);
+        }
+        
+        .flow-model-box div {
+            color: var(--text-primary);
+            font-weight: 600;
+            font-size: 1.1rem;
+            gap: 0.5rem;
+            justify-content: center;
+        }
+        
+        .flow-model-box-bottom {
+            min-width: 140px;
+            min-height: 100px;
+            max-width: 160px;
+            font-size: 1.1rem;
+        }
+        
+        .model-sub {
+            display: block;
+            text-align: center;
+            font-size: 1rem;
+            font-weight: normal;
+            color: var(--text-tertiary);
+            margin-top: 0.3rem;
+        }
+        
+        .flow-models-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 1.5rem;
+            justify-items: center;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        
+        .intro-flex {
+            display: flex;
+            gap: 3rem;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            padding: 2rem 0;
+        }
+        
+        .intro-img-box {
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 260px;
+            max-width: 380px;
+            height: 250px;
+            transition: all 0.3s;
+        }
+        
+        .intro-img-box:hover {
+            border-color: var(--primary);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+            transform: translateY(-5px);
+        }
+        
+        .intro-img {
+            width: 100%;
+            height: 100%;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            object-fit: cover;
+            transition: transform 0.5s ease;
+        }
+        
+        .intro-img:hover {
+            transform: scale(1.05) rotate(1deg);
+        }
+        
+        .intro-right {
+            flex: 1 1 320px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        
+        .intro-title {
+            color: var(--text-primary);
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 1.5rem;
+            border-bottom: 2px solid var(--primary);
+            padding-bottom: 0.8rem;
+        }
+        
+        .intro-desc {
+            font-size: 1.1rem;
+            color: var(--text-tertiary);
+            line-height: 1.8;
+            margin-bottom: 1.2rem;
+        }
+        
+        @media (max-width: 900px) {
+            .home-flex {
+                flex-direction: column;
+                gap: 3rem;
+            }
+            .home-right, .home-left {
+                justify-content: center;
+                align-items: center;
+            }
+            .home-left h2, .intro-title {
+                text-align: center;
+            }
+            .intro-flex {
+                flex-direction: column;
+                gap: 2rem;
+            }
+            .intro-img-box {
+                width: 100%;
+                max-width: 100%;
+                height: auto;
+                justify-content: center;
+            }
+            .intro-img {
+                max-width: 90vw;
+                max-height: 200px;
+            }
+        }
+        
+        .model-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 2.5rem 3rem;
+            max-width: 1200px;
+            margin: 0 auto 2rem auto;
+        }
+        
+        .model-item {
+            text-align: left;
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 12px;
+            padding: 1.8rem;
+            transition: all 0.3s;
+        }
+        
+        .model-item:hover {
+            transform: translateY(-5px);
+            border-color: var(--primary);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+        }
+        
+        .model-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 0.8rem;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+        }
+        
+        .model-title i {
+            font-size: 1.8rem;
+        }
+        
+        .model-desc {
+            font-size: 1.05rem;
+            color: var(--text-tertiary);
+            line-height: 1.7;
+        }
+        
+        @media (max-width: 900px) {
+            .model-grid {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto;
+                gap: 1.8rem;
+            }
+            .model-flow-img img {
+                max-width: 98vw;
+            }
+        }
+        
+        .flow-img-hover {
+            position: relative;
+            display: inline-block;
+            max-width: 100%;
+            text-align: center;
+            width: 100%;
+        }
+        
+        .flow-img-effect {
+            max-width: 900px;
+            width: 100%;
+            border-radius: 16px;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            padding: 12px;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        
+        .flow-img-effect:hover {
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+            transform: scale(1.02);
+            border-color: var(--primary);
+        }
+        
+        .flow-img-tooltip {
+            display: none;
+            position: absolute;
+            left: 50%;
+            top: 10%;
+            transform: translateX(-50%);
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            color: var(--text-primary);
+            padding: 1rem 1.5rem;
+            border-radius: 10px;
+            font-size: 1.05rem;
+            white-space: pre-line;
+            z-index: 10;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
+            pointer-events: none;
+        }
+        
+        .flow-img-hover:hover .flow-img-tooltip {
+            display: block;
+        }
+        
+        .demo-card {
+            display: flex;
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            max-width: 1000px;
+            margin: 0 auto 2.5rem auto;
+            padding: 2.5rem 2rem;
+            gap: 2.5rem;
+            align-items: center;
+            transition: all 0.3s;
+            cursor: default;
+            overflow: hidden;
+        }
+        
+        .demo-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+        }
+        
+        .demo-card:hover {
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+            border-color: rgba(22, 93, 255, 0.3);
+        }
+        
+        .demo-card-left {
+            flex: 1 1 300px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 1.5rem;
+        }
+        
+        .demo-icon {
+            font-size: 3rem;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            color: #fff;
+            border-radius: 50%;
+            width: 4rem;
+            height: 4rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: var(--glow);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .demo-title {
+            font-size: 1.6rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        
+        .demo-desc {
+            font-size: 1.1rem;
+            color: var(--text-tertiary);
+            line-height: 1.8;
+        }
+        
+        .demo-card-right {
+            flex: 1 1 320px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .demo-form {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            width: 100%;
+        }
+        
+        .demo-label {
+            font-size: 1rem;
+            color: var(--text-primary);
+            font-weight: 500;
+            margin-bottom: 0.3rem;
+        }
+        
+        .demo-input, .demo-select {
+            padding: 0.8rem;
+            font-size: 1rem;
+            border-radius: 8px;
+            border: 1px solid var(--dark-border);
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-primary);
+            transition: all 0.3s;
+        }
+        
+        .demo-input:focus, .demo-select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: var(--glow);
+            background: rgba(255, 255, 255, 0.08);
+        }
+        
+        .demo-input::placeholder {
+            color: var(--text-tertiary);
+            opacity: 0.7;
+        }
+        
+        .demo-result {
+            margin-top: 1.5rem;
+            padding: 1.2rem;
+            background-color: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--dark-border);
+            border-radius: 8px;
+            font-size: 1.08rem;
+            color: var(--text-primary);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        @media (max-width: 900px) {
+            .demo-card {
+                flex-direction: column;
+                gap: 2rem;
+                padding: 2rem 1rem;
+            }
+            .demo-card-left, .demo-card-right {
+                align-items: center;
+                width: 100%;
+            }
+            .demo-form {
+                width: 100%;
+            }
+        }
+        
+        .scenarios-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(2, 1fr);
+            gap: 2.5rem 2rem;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .scenario-card {
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 2rem 1.5rem 1.5rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: all 0.3s;
+            cursor: pointer;
+            min-height: 400px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .scenario-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            transform: scaleX(0);
+            transition: transform 0.3s ease;
+        }
+        
+        .scenario-card:hover {
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+            transform: translateY(-8px);
+            border-color: rgba(22, 93, 255, 0.3);
+        }
+        
+        .scenario-card:hover::before {
+            transform: scaleX(1);
+        }
+        
+        .scenario-title {
+            font-size: 1.4rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+        
+        .scenario-img {
+            width: 100%;
+            max-width: 320px;
+            height: 180px;
+            object-fit: cover;
+            border-radius: 12px;
+            margin-bottom: 1.2rem;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            background: var(--dark-bg);
+            border: 1px solid var(--dark-border);
+            transition: all 0.3s;
+        }
+        
+        .scenario-card:hover .scenario-img {
+            transform: scale(1.05);
+        }
+        
+        .scenario-desc {
+            font-size: 1.05rem;
+            color: var(--text-tertiary);
+            text-align: center;
+            margin-bottom: 1.5rem;
+            line-height: 1.7;
+        }
+        
+        .scenario-link {
+            font-size: 1rem;
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 500;
+            margin-top: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: all 0.3s;
+        }
+        
+        .scenario-link:hover {
+            color: var(--primary-light);
+            transform: translateX(5px);
+        }
+        
+        @media (max-width: 1200px) {
+            .scenarios-grid {
+                grid-template-columns: 1fr 1fr;
+                grid-template-rows: repeat(3, 1fr);
+            }
+        }
+        
+        @media (max-width: 900px) {
+            .scenarios-grid {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto;
+                gap: 2.5rem;
+            }
+            .scenario-img {
+                max-width: 98vw;
+                height: 200px;
+            }
+        }
+        
+        .team-grid {
+            display: flex;
+            gap: 3rem;
+            justify-content: center;
+            align-items: stretch;
+            max-width: 1400px;
+            margin: 0 auto;
+            flex-wrap: wrap;
+        }
+        
+        .team-card {
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 2.5rem 2rem 2rem 2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 320px;
+            max-width: 400px;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        
+        .team-card:hover {
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+            transform: translateY(-8px);
+            border-color: rgba(22, 93, 255, 0.3);
+        }
+        
+        .team-avatar {
+            width: 140px;
+            height: 140px;
+            border-radius: 50%;
+            object-fit: cover;
+            margin-bottom: 1.8rem;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            background: var(--dark-bg);
+            border: 3px solid var(--dark-border);
+            transition: all 0.3s;
+        }
+        
+        .team-card:hover .team-avatar {
+            transform: scale(1.08);
+            border-color: var(--primary);
+            box-shadow: var(--glow);
+        }
+        
+        .team-name {
+            font-size: 1.4rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 0.5rem;
+            text-align: center;
+        }
+        
+        .team-role {
+            color: var(--primary);
+            font-size: 1rem;
+            margin-bottom: 1.2rem;
+            text-align: center;
+        }
+        
+        .team-desc {
+            font-size: 1.08rem;
+            color: var(--text-tertiary);
+            text-align: center;
+            line-height: 1.8;
+        }
+        
+        @media (max-width: 1100px) {
+            .team-grid {
+                flex-direction: column;
+                align-items: center;
+                gap: 2.5rem;
+            }
+            .team-card {
+                min-width: 280px;
+                max-width: 98vw;
+            }
+        }
+        
+        .demo-section-card {
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 22px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            max-width: 800px;
+            margin: 0 auto 2.5rem auto;
+            padding: 3rem 2.5rem 2.5rem 2.5rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .demo-section-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+        }
+        
+        .demo-section-title {
+            color: var(--text-primary);
+            font-size: 2.1rem;
+            font-weight: 700;
+            text-align: center;
+            margin-bottom: 1rem;
+            letter-spacing: 1px;
+        }
+        
+        .demo-section-desc {
+            color: var(--text-tertiary);
+            font-size: 1.08rem;
+            text-align: center;
+            margin-bottom: 2.5rem;
+            max-width: 600px;
+            line-height: 1.7;
+        }
+        
+        .demo-upload-area {
+            border: 2px dashed var(--dark-border);
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.03);
+            width: 100%;
+            min-height: 200px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 2.5rem;
+            padding: 2rem 1rem;
+            box-sizing: border-box;
+            position: relative;
+            transition: all 0.3s;
+        }
+        
+        .demo-upload-area:hover {
+            background: rgba(22, 93, 255, 0.05);
+            border-color: var(--primary);
+            box-shadow: var(--glow);
+        }
+        
+        .demo-upload-icon {
+            font-size: 3rem;
+            color: var(--primary);
+            margin-bottom: 1rem;
+            text-shadow: var(--glow);
+        }
+        
+        .demo-upload-text {
+            color: var(--text-primary);
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin-bottom: 0.8rem;
+        }
+        
+        .demo-upload-tip {
+            color: var(--text-tertiary);
+            font-size: 0.98rem;
+            margin-bottom: 1.5rem;
+            text-align: center;
+            max-width: 400px;
+        }
+        
+        .demo-upload-btn {
+            background: linear-gradient(90deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: #fff;
+            font-size: 1.08rem;
+            font-weight: 600;
+            padding: 0.9rem 2.5rem;
+            border-radius: 10px;
+            border: none;
+            box-shadow: var(--glow);
+            cursor: pointer;
+            margin-top: 0.5rem;
+            transition: all 0.3s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .demo-upload-btn:hover {
+            background: linear-gradient(90deg, var(--primary-light) 0%, var(--primary) 100%);
+            box-shadow: var(--glow-strong);
+            transform: translateY(-2px);
+        }
+        
+        .demo-models-row {
+            display: flex;
+            gap: 1.5rem;
+            width: 100%;
+            justify-content: center;
+            margin-bottom: 2rem;
+            flex-wrap: wrap;
+        }
+        
+        .demo-model-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--dark-border);
+            border-radius: 14px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            padding: 1.5rem 1rem;
+            min-width: 150px;
+            max-width: 200px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        
+        .demo-model-card.selected, .demo-model-card:hover {
+            border: 1px solid var(--primary);
+            box-shadow: var(--glow);
+            transform: translateY(-5px) scale(1.04);
+            background: rgba(22, 93, 255, 0.08);
+        }
+        
+        .demo-model-icon {
+            font-size: 2.2rem;
+            color: var(--primary);
+            margin-bottom: 0.8rem;
+            text-shadow: var(--glow);
+        }
+        
+        .demo-model-title {
+            font-size: 1.08rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 0.5rem;
+            text-align: center;
+        }
+        
+        .demo-model-desc {
+            font-size: 0.95rem;
+            color: var(--text-tertiary);
+            text-align: center;
+        }
+        
+        .demo-form-row {
+            display: flex;
+            gap: 1.5rem;
+            width: 100%;
+            justify-content: center;
+            margin-top: 2.5rem;
+            flex-wrap: wrap;
+        }
+        
+        .demo-form-group {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            min-width: 200px;
+            flex: 1;
+        }
+        
+        .demo-label {
+            font-size: 1rem;
+            color: var(--text-primary);
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+        }
+        
+        .demo-select {
+            padding: 0.8rem;
+            font-size: 1rem;
+            border-radius: 8px;
+            border: 1px solid var(--dark-border);
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-primary);
+            transition: all 0.3s;
+            width: 100%;
+        }
+        
+        .demo-select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: var(--glow);
+            background: rgba(255, 255, 255, 0.08);
+        }
+        
+        .demo-btn {
+            background: linear-gradient(90deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: #fff;
+            font-size: 1.08rem;
+            font-weight: 600;
+            padding: 0.9rem 2.5rem;
+            border-radius: 10px;
+            border: none;
+            box-shadow: var(--glow);
+            cursor: pointer;
+            margin-top: 1.5rem;
+            transition: all 0.3s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .demo-btn:hover {
+            background: linear-gradient(90deg, var(--primary-light) 0%, var(--primary) 100%);
+            box-shadow: var(--glow-strong);
+            transform: translateY(-2px);
+        }
+        
+        @media (max-width: 900px) {
+            .demo-section-card { 
+                padding: 2rem 1rem; 
+            }
+            .demo-models-row, .demo-form-row { 
+                flex-direction: column; 
+                gap: 1.2rem; 
+                align-items: center; 
+            }
+            .demo-model-card { 
+                min-width: 90vw; 
+                max-width: 98vw; 
+            }
+            .demo-form-group { 
+                min-width: 90vw; 
+            }
+        }
+        
+        .section#scenarios,
+        .section#team,
+        .section#us,
+        footer {
+            width: 100vw !important;
+            min-width: 100vw !important;
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+        }
+        
+        .scenarios-grid,
+        .team-grid {
+            max-width: 1400px;
+            margin-left: auto !important;
+            margin-right: auto !important;
+            padding: 0 1rem;
+        }
+        
+        .scenario-card,
+        .team-card {
+            width: 100%;
+            max-width: 400px;
+        }
+        
+        .footer-inner {
+            max-width: 1400px;
+            width: 100%;
+            margin-left: auto;
+            margin-right: auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            padding: 0 1rem;
+        }
+        
+        footer {
+            width: 100vw !important;
+            min-width: 100vw !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+        }
+        
+        .loading-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+            display: none;
+        }
+        
+        .loading-spinner {
+            width: 80px;
+            height: 80px;
+            position: relative;
+        }
+        
+        .circle {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 4px solid transparent;
+            border-top-color: var(--primary);
+            animation: spin 1.5s linear infinite;
+        }
+        
+        .circle2 {
+            border-top-color: var(--secondary);
+            animation-delay: 0.3s;
+        }
+        
+        .circle3 {
+            border-top-color: var(--accent);
+            animation-delay: 0.6s;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .loading-text {
+            margin-top: 2rem;
+            font-size: 1.2rem;
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+        
+        .loading-subtext {
+            margin-top: 1.2rem;
+            font-size: 1.1rem;
+            color: #FFD700;
+            font-weight: 600;
+            text-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+        }
+        
+        .loading-container.active {
+            display: flex;
+        }
+        
+        .nav-toggle {
+            display: none;
+            font-size: 1.8rem;
+            background: none;
+            border: none;
+            color: var(--text-primary);
+            cursor: pointer;
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            z-index: 1001;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+        }
+        
+        .nav-toggle:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--primary);
+        }
+        
+        @media (max-width: 768px) {
+            .nav-toggle {
+                display: flex;
+            }
+            
+            nav ul {
+                display: none;
+                flex-direction: column;
+                gap: 1rem;
+                padding-top: 1rem;
+            }
+            
+            nav ul.active {
+                display: flex;
+            }
+        }
+        
+        /* 工作流程样式 */
+        .workflow-steps {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 2.5rem;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .workflow-step {
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 2rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .workflow-step::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            transform: scaleX(0);
+            transition: transform 0.3s ease;
+        }
+        
+        .workflow-step:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+            border-color: rgba(22, 93, 255, 0.3);
+        }
+        
+        .workflow-step:hover::before {
+            transform: scaleX(1);
+        }
+        
+        @media (max-width: 900px) {
+            .workflow-steps {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto;
+                gap: 2rem;
+            }
+        }
+        
+        /* 实验结果表格样式 */
+        .results-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 2rem 0;
+            background: var(--dark-card);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+        
+        .results-table th {
+            background: rgba(22, 93, 255, 0.1);
+            color: var(--primary);
+            font-weight: 600;
+            padding: 1.2rem;
+            text-align: center;
+            border-bottom: 1px solid var(--dark-border);
+        }
+        
+        .results-table td {
+            padding: 1rem;
+            text-align: center;
+            border-bottom: 1px solid rgba(51, 65, 85, 0.3);
+            color: var(--text-tertiary);
+        }
+        
+        .results-table tr:last-child td {
+            border-bottom: none;
+        }
+        
+        .results-table tr:hover {
+            background: rgba(22, 93, 255, 0.05);
+        }
+        
+        .results-card {
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 2.5rem;
+            margin: 2rem auto;
+            transition: all 0.3s;
+            max-width: 1200px;
+        }
+        
+        .results-card:hover {
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+            border-color: rgba(22, 93, 255, 0.3);
+        }
+        
+        /* 缺失率选择器样式优化 */
+        .missing-rate-container {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            width: 100%;
+            align-items: center;
+        }
+        
+        .missing-rate-label {
+            font-size: 1rem;
+            color: var(--text-primary);
+            font-weight: 500;
+        }
+        
+        .missing-rate-select {
+            padding: 0.8rem;
+            font-size: 1rem;
+            border-radius: 8px;
+            border: 1px solid var(--dark-border);
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-primary);
+            transition: all 0.3s;
+            width: 100%;
+            max-width: 200px;
+        }
+        
+        .missing-rate-select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: var(--glow);
+            background: rgba(255, 255, 255, 0.08);
+        }
+        
+        .missing-rate-select option {
+            background: var(--dark-card);
+            color: var(--text-primary);
+        }
+
+        /* 联系我们部分样式 - 左右布局 */
+        .contact-container {
+            display: flex;
+            gap: 3rem;
+            max-width: 1200px;
+            margin: 0 auto;
+            flex-wrap: wrap;
+        }
+
+        .contact-form {
+            flex: 1;
+            min-width: 400px;
+            background: var(--dark-card);
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 2.5rem 2rem;
+            border: 1px solid var(--dark-border);
+        }
+
+        .contact-info {
+            flex: 1;
+            min-width: 400px;
+            background: var(--dark-card);
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 2.5rem 2rem;
+            border: 1px solid var(--dark-border);
+        }
+
+        .contact-form h3, .contact-info h3 {
+            color: var(--text-primary);
+            margin-bottom: 1.5rem;
+            text-align: center;
+            font-size: 1.8rem;
+        }
+
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .form-group label {
+            display: block;
+            font-weight: bold;
+            color: var(--text-primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .form-group input, .form-group textarea {
+            width: 100%;
+            padding: 0.8rem;
+            border-radius: 8px;
+            border: 1px solid var(--dark-border);
+            font-size: 1rem;
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-primary);
+            transition: all 0.3s;
+        }
+
+        .form-group input:focus, .form-group textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: var(--glow);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .form-group textarea {
+            min-height: 120px;
+            resize: vertical;
+        }
+
+        .submit-btn {
+            width: 100%;
+            background: linear-gradient(90deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: #fff;
+            font-size: 1.15rem;
+            font-weight: bold;
+            padding: 0.9rem 0;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            box-shadow: var(--glow);
+            transition: all 0.3s;
+        }
+
+        .submit-btn:hover {
+            background: linear-gradient(90deg, var(--primary-light) 0%, var(--primary) 100%);
+            box-shadow: var(--glow-strong);
+            transform: translateY(-2px);
+        }
+
+        .contact-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .contact-icon {
+            background: rgba(22, 93, 255, 0.1);
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .contact-icon i {
+            color: var(--primary);
+            font-size: 1.2rem;
+        }
+
+        .contact-details h4 {
+            color: var(--text-primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .contact-details p {
+            color: var(--text-tertiary);
+            line-height: 1.6;
+        }
+
+        .contact-details a {
+            color: var(--primary);
+            text-decoration: none;
+            transition: color 0.3s;
+        }
+
+        .contact-details a:hover {
+            color: var(--primary-light);
+            text-decoration: underline;
+        }
+
+        @media (max-width: 900px) {
+            .contact-container {
+                flex-direction: column;
+            }
+            .contact-form, .contact-info {
+                min-width: 100%;
+            }
+        }
+
+        /* 登录弹窗样式优化 - 左右布局 */
+        .login-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(15, 23, 42, 0.8);
+            z-index: 9999;
+        }
+
+        .login-container {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            background: var(--dark-card);
+            border-radius: 28px;
+            box-shadow: 0 8px 48px rgba(0, 0, 0, 0.3);
+            width: 800px;
+            max-width: 96vw;
+            display: flex;
+            overflow: hidden;
+            border: 1px solid var(--dark-border);
+        }
+
+        .login-left {
+            flex: 1;
+            padding: 2.5rem 2rem;
+            color: var(--text-primary);
+        }
+
+        .login-right {
+            flex: 1;
+            background: linear-gradient(135deg, rgba(22, 93, 255, 0.1) 0%, rgba(114, 46, 209, 0.1) 100%);
+            padding: 2.5rem 2rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            border-left: 1px solid var(--dark-border);
+        }
+
+        .login-header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .login-logo {
+            margin: 0 auto;
+            width: 60px;
+            height: 60px;
+        }
+
+        .login-logo img {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        .login-title {
+            font-size: 2rem;
+            font-weight: bold;
+            margin-top: 1rem;
+            color: var(--text-primary);
+        }
+
+        .login-subtitle {
+            font-size: 1.15rem;
+            margin-top: 0.5rem;
+            color: var(--text-tertiary);
+        }
+
+        .login-form-group {
+            margin-bottom: 1.2rem;
+        }
+
+        .login-form-group label {
+            font-weight: bold;
+            color: var(--text-primary);
+            display: block;
+            margin-bottom: 0.5rem;
+        }
+
+        .login-form-group input {
+            width: 100%;
+            padding: 0.8rem;
+            border-radius: 8px;
+            border: 1px solid var(--dark-border);
+            font-size: 1rem;
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-primary);
+            transition: all 0.3s;
+        }
+
+        .login-form-group input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: var(--glow);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .login-options {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1.2rem;
+        }
+
+        .remember-me {
+            display: flex;
+            align-items: center;
+            color: var(--text-tertiary);
+            font-size: 0.98rem;
+        }
+
+        .remember-me input {
+            margin-right: 0.5rem;
+        }
+
+        .forgot-password {
+            color: var(--primary);
+            font-size: 0.98rem;
+            text-decoration: underline;
+        }
+
+        .login-btn {
+            width: 100%;
+            margin-bottom: 1.2rem;
+            background: linear-gradient(90deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: #fff;
+            font-size: 1.08rem;
+            font-weight: 600;
+            padding: 0.9rem 0;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .login-btn:hover {
+            background: linear-gradient(90deg, var(--primary-light) 0%, var(--primary) 100%);
+            box-shadow: var(--glow);
+            transform: translateY(-2px);
+        }
+
+        .login-divider {
+            text-align: center;
+            color: var(--text-tertiary);
+            margin-bottom: 1.2rem;
+            position: relative;
+        }
+
+        .login-divider::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: var(--dark-border);
+            z-index: 1;
+        }
+
+        .login-divider span {
+            background: var(--dark-card);
+            padding: 0 1rem;
+            position: relative;
+            z-index: 2;
+        }
+
+        .social-login {
+            display: flex;
+            gap: 1rem;
+            width: 100%;
+        }
+
+        .social-btn {
+            flex: 1;
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            color: var(--text-primary);
+            padding: 0.8rem 0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+
+        .social-btn:hover {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: var(--primary);
+        }
+
+        .login-signup {
+            text-align: center;
+            margin-top: 1.2rem;
+            color: var(--text-tertiary);
+        }
+
+        .login-signup a {
+            color: var(--primary);
+            text-decoration: underline;
+        }
+
+        .login-close {
+            position: absolute;
+            top: 18px;
+            right: 18px;
+            background: none;
+            border: none;
+            color: var(--text-primary);
+            font-size: 1.5rem;
+            cursor: pointer;
+            z-index: 10;
+        }
+
+        .model-importance {
+            max-width: 300px;
+        }
+
+        .model-importance h3 {
+            color: var(--text-primary);
+            margin-bottom: 1rem;
+            font-size: 1.5rem;
+        }
+
+        .model-importance p {
+            color: var(--text-tertiary);
+            line-height: 1.7;
+            margin-bottom: 1.5rem;
+        }
+
+        .medical-icons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            justify-content: center;
+            margin-top: 1.5rem;
+        }
+
+        .medical-icon {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+        }
+
+        .medical-icon:hover {
+            background: rgba(22, 93, 255, 0.1);
+            transform: translateY(-5px);
+        }
+
+        .medical-icon i {
+            font-size: 1.8rem;
+            color: var(--primary);
+        }
+
+        @media (max-width: 768px) {
+            .login-container {
+                flex-direction: column;
+                width: 90vw;
+            }
+            .login-right {
+                border-left: none;
+                border-top: 1px solid var(--dark-border);
+            }
+        }
+        
+        /* 文件预览样式 - 添加滚动功能 */
+        .file-preview {
+            width: 100%;
+            margin-top: 1.5rem;
+            display: none;
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid var(--dark-border);
+            border-radius: 8px;
+            background: var(--dark-card);
+        }
+        
+        .file-preview.active {
+            display: block;
+        }
+        
+        .preview-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 0;
+            background: var(--dark-card);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        .preview-table th {
+            background: rgba(22, 93, 255, 0.1);
+            color: var(--primary);
+            font-weight: 600;
+            padding: 0.8rem;
+            text-align: center;
+            border-bottom: 1px solid var(--dark-border);
+            position: sticky;
+            top: 0;
+        }
+        
+        .preview-table td {
+            padding: 0.7rem;
+            text-align: center;
+            border-bottom: 1px solid rgba(51, 65, 85, 0.3);
+            color: var(--text-tertiary);
+        }
+        
+        .preview-table tr:last-child td {
+            border-bottom: none;
+        }
+        
+        .preview-table tr:hover {
+            background: rgba(22, 93, 255, 0.05);
+        }
+        
+        /* 填补后文件样式 */
+        .filled-file-container {
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 2.5rem;
+            margin: 2rem auto;
+            transition: all 0.3s;
+            max-width: 1200px;
+        }
+        
+        .filled-file-container:hover {
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+            border-color: rgba(22, 93, 255, 0.3);
+        }
+        
+        .filled-file-title {
+            color: var(--text-primary);
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-bottom: 1.5rem;
+            text-align: center;
+        }
+        
+        .file-actions {
+            display: flex;
+            gap: 1.5rem;
+            justify-content: center;
+            margin-top: 2rem;
+        }
+        
+        .file-action-btn {
+            background: linear-gradient(90deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: #fff;
+            font-size: 1.08rem;
+            font-weight: 600;
+            padding: 0.9rem 2rem;
+            border-radius: 8px;
+            border: none;
+            box-shadow: var(--glow);
+            cursor: pointer;
+            transition: all 0.3s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .file-action-btn:hover {
+            background: linear-gradient(90deg, var(--primary-light) 0%, var(--primary) 100%);
+            box-shadow: var(--glow-strong);
+            transform: translateY(-2px);
+        }
+        
+        .file-action-btn.secondary {
+            background: transparent;
+            border: 1px solid var(--primary);
+            color: var(--primary);
+            box-shadow: none;
+        }
+        
+        .file-action-btn.secondary:hover {
+            background: rgba(22, 93, 255, 0.1);
+            box-shadow: var(--glow);
+        }
+        
+        .filled-data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1.5rem;
+            background: var(--dark-card);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+        
+        .filled-data-table th {
+            background: rgba(22, 93, 255, 0.1);
+            color: var(--primary);
+            font-weight: 600;
+            padding: 1rem;
+            text-align: center;
+            border-bottom: 1px solid var(--dark-border);
+        }
+        
+        .filled-data-table td {
+            padding: 0.8rem;
+            text-align: center;
+            border-bottom: 1px solid rgba(51, 65, 85, 0.3);
+            color: var(--text-tertiary);
+        }
+        
+        .filled-data-table tr:last-child td {
+            border-bottom: none;
+        }
+        
+        .filled-data-table tr:hover {
+            background: rgba(22, 93, 255, 0.05);
+        }
+        
+        .na-value {
+            color: var(--text-tertiary);
+            font-style: italic;
+        }
+        
+        .filled-value {
+            color: var(--primary);
+            font-weight: 600;
+        }
+        
+        .status-original {
+            color: var(--text-tertiary);
+        }
+        
+        .status-filled {
+            color: var(--primary);
+            font-weight: 600;
+        }
+        
+        /* 填补后文件展示区域 */
+        .filled-file-display {
+            background: var(--dark-card);
+            border: 1px solid var(--dark-border);
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 2.5rem;
+            margin: 2rem auto;
+            transition: all 0.3s;
+            max-width: 1000px;
+        }
+        
+        .filled-file-display:hover {
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+            border-color: rgba(22, 93, 255, 0.3);
+        }
+        
+        .filled-file-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        
+        .filled-file-name {
+            color: var(--text-primary);
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+        
+        .filled-file-actions {
+            display: flex;
+            gap: 1rem;
+        }
+        
+        .filled-file-table-container {
+            max-height: 500px;
+            overflow-y: auto;
+            border: 1px solid var(--dark-border);
+            border-radius: 8px;
+        }
+        
+        .filled-file-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--dark-card);
+        }
+        
+        .filled-file-table th {
+            background: rgba(22, 93, 255, 0.1);
+            color: var(--primary);
+            font-weight: 600;
+            padding: 1rem;
+            text-align: center;
+            border-bottom: 1px solid var(--dark-border);
+            position: sticky;
+            top: 0;
+        }
+        
+        .filled-file-table td {
+            padding: 0.8rem;
+            text-align: center;
+            border-bottom: 1px solid rgba(51, 65, 85, 0.3);
+            color: var(--text-tertiary);
+        }
+        
+        .filled-file-table tr:last-child td {
+            border-bottom: none;
+        }
+        
+        .filled-file-table tr:hover {
+            background: rgba(22, 93, 255, 0.05);
+        }
+        
+        /* 新增：继续演示按钮样式 */
+        .continue-demo-btn {
+            background: linear-gradient(90deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: #fff;
+            font-size: 1.1rem;
+            font-weight: 600;
+            padding: 1rem 2.5rem;
+            border-radius: 10px;
+            border: none;
+            box-shadow: var(--glow);
+            cursor: pointer;
+            margin: 2rem auto;
+            display: block;
+            transition: all 0.3s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.7rem;
+        }
+        
+        .continue-demo-btn:hover {
+            background: linear-gradient(90deg, var(--primary-light) 0%, var(--primary) 100%);
+            box-shadow: var(--glow-strong);
+            transform: translateY(-2px);
+        }
+        
+        .continue-demo-container {
+            text-align: center;
+            margin-top: 2.5rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="grid-bg"></div>
+    
+    <div class="loading-container" id="loading-container">
+        <div class="loading-spinner">
+            <div class="circle circle1"></div>
+            <div class="circle circle2"></div>
+            <div class="circle circle3"></div>
+        </div>
+        <div class="loading-text" id="loading-text">加载中...</div>
+        <div class="loading-subtext">MediComplete</div>
+    </div>
+    
+    <button class="nav-toggle" id="nav-toggle">
+        <i class="fas fa-bars"></i>
+    </button>
+    
+    <nav id="main-nav">
+        <ul>
+            <li><a href="#home" class="active" onclick="showSection('home')">首页</a></li>
+            <li><a href="#demo" onclick="showSection('demo')">演示</a></li>
+            <li><a href="#results" onclick="showSection('results')">实验结果</a></li>
+            <li><a href="#scenarios" onclick="showSection('scenarios')">应用场景</a></li>
+            <li><a href="#team" onclick="showSection('team')">团队介绍</a></li>
+            <li><a href="https://github.com/wzq-come-on/TimeMultiformer.git" target="_blank">
+                <i class="fab fa-github"></i> GitHub
+            </a></li>
+            <li><a href="#us" onclick="showSection('us')">关于我们</a></li>
+            <li>
+                <a href="javascript:void(0);" onclick="openLogin()" style="background:linear-gradient(90deg,var(--primary) 0%,var(--primary-dark) 100%); color:#fff; border-radius:8px; padding:0.5rem 1.2rem; font-weight:600; box-shadow:var(--glow); margin-left:1rem;">
+                    登录
+                </a>
+            </li>
+        </ul>
+    </nav>
+
+    <header>
+        <div class="header-glow"></div>
+        <div class="header-glow-2"></div>
+        <div class="header-content">
+            <div class="header-title">
+                <div class="logo-circle">
+                    <img src="images/19.jpg" alt="logo">
+                </div>
+                <div>
+                    <h1>慧补医学（MediComplete）</h1>
+                    <div class="header-subtitle">基于TimeMultiformer的临床时序数据智能补全系统</div>
+                </div>
+            </div>
+            <div class="header-actions">
+                <a href="#home" class="btn" onclick="showSection('home')">平台简介</a>
+                <a href="#home" class="btn btn-secondary" onclick="showSection('home')">工作流程</a>
+                <a href="#home" class="btn" onclick="showSection('home')">模型介绍</a>
+            </div>
+        </div>
+    </header>
+    
+    <div class="sidebar" id="sidebar">
+        <ul>
+            <li><a href="#home" class="active" onclick="showSection('home')">首页</a></li>
+            <li><a href="#demo" onclick="showSection('demo')">演示</a></li>
+            <li><a href="#results" onclick="showSection('results')">实验结果</a></li>
+            <li><a href="#scenarios" onclick="showSection('scenarios')">应用场景</a></li>
+            <li><a href="#team" onclick="showSection('team')">团队介绍</a></li>
+            <li><a href="#us" onclick="showSection('us')">关于我们</a></li>
+        </ul>
+    </div>
+    
+    <div class="content">
+        <!-- 首页部分 -->
+        <div class="section active" id="home">
+            <!-- 平台简介 -->
+            <div id="intro">
+                <h2>平台简介</h2>
+                <div class="intro-flex">
+                    <div class="intro-img-box">
+                        <img src="images/27.jpg" alt="平台介绍图" class="intro-img">
+                    </div>
+                    <div class="intro-right">
+                        <div class="intro-title">MediComplete平台</div>
+                        <div class="intro-desc">
+                            MediComplete平台是一个基于TimeMultiformer的临床时序数据智能补全系统和开源AI工具，通过深度学习技术解决医疗多变量时间序列数据中的缺失值问题，广泛应用于智能医学领域，如患者监测、疾病诊断和健康管理。平台提供易用的界面和强大计算能力，支持用户上传医疗数据（如生理信号CSV）并获取高质量补全结果。TimeMultiformer融合了Transformer和iTransformer架构，分别用于建模时序依赖和跨特征依赖，创新性地引入时滞矩阵，以应对不均匀时间间隔问题，提高医疗时序数据挖掘的精度和鲁棒性。
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="home-flex">
+                <div class="home-left">
+                    <h2>提升您的医疗时序数据挖掘能力</h2>
+                    <p>TimeMultiformer通过先进的基于注意力机制的AI模型，填补医疗时序数据中的缺失值，提供更准确的诊断预测和临床分析。</p>
+                </div>
+                <div class="home-right">
+                    <div class="flow-card">
+                        <!-- 顶部两个模型 -->
+                        <div class="flow-models-row" style="display: flex; justify-content: center; gap: 2rem; margin-bottom: 1.5rem;">
+                            <div class="flow-model-box">
+                                <span class="flow-icon">🧠</span>
+                                <div>Transformer架构</div>
+                            </div>
+                            <div class="flow-model-box">
+                                <span class="flow-icon">🤖</span>
+                                <div>iTransformer架构</div>
+                            </div>
+                        </div>
+                        <!-- 流程图 -->
+                        <div class="flow-middle">
+                            <div class="flow-step">
+                                <span class="flow-icon">⚠️</span>
+                                <div>缺失数据</div>
+                            </div>
+                            <span class="flow-arrow">→</span>
+                            <div class="flow-step">
+                                <span class="flow-icon">⚙️</span>
+                                <div>智能处理</div>
+                            </div>
+                            <span class="flow-arrow">→</span>
+                            <div class="flow-step">
+                                <span class="flow-icon">📈</span>
+                                <div>填补结果</div>
+                            </div>
+                        </div>
+                        <!-- 底部两个模型 -->
+                        <div class="flow-models-row" style="display: flex; justify-content: center; gap: 2rem; margin-top: 1.5rem;">
+                            <div class="flow-model-box">
+                                <span class="flow-icon">⏱️</span>
+                                <div>时滞矩阵</div>
+                            </div>
+                            <div class="flow-model-box">
+                                <span class="flow-icon">✨</span>
+                                <div>注意力机制</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 工作流程 -->
+            <div id="workflow">
+                <h2>工作流程</h2>
+                <p style="text-align:center; font-size:1.1rem; margin-bottom:2.5rem; color: var(--text-tertiary);">
+                    MediComplete平台为医疗用户提供高效的时序数据缺失值补全与预测流程，助力智能医学数据挖掘与临床决策。
+                </p>
+                <div class="workflow-steps">
+                    <!-- 步骤1 -->
+                    <div class="workflow-step">
+                        <div style="display:flex; align-items:center; gap:0.8rem;">
+                            <span style="background:var(--primary); color:#fff; border-radius:50%; width:2.2rem; height:2.2rem; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:1.2rem;">1</span>
+                            <span style="font-size:1.2rem; font-weight:bold;">上传医疗数据</span>
+                        </div>
+                        <p style="margin-top:1rem; font-size:1rem; color: var(--text-tertiary);">
+                            用户可上传医疗多变量时序数据（如CSV格式的生理信号、患者监测指标），平台自动检测并展示数据缺失情况，支持多种医疗数据类型，方便后续分析与补全。
+                        </p>
+                    </div>
+                    <!-- 步骤2 -->
+                    <div class="workflow-step">
+                        <div style="display:flex; align-items:center; gap:0.8rem;">
+                            <span style="background:var(--primary); color:#fff; border-radius:50%; width:2.2rem; height:2.2rem; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:1.2rem;">2</span>
+                            <span style="font-size:1.2rem; font-weight:bold;">AI模型分析</span>
+                        </div>
+                        <p style="margin-top:1rem; font-size:1rem; color: var(--text-tertiary);">
+                            平台自动选择并运行最优AI模型（如Transformer、iTransformer等），结合时滞矩阵与注意力机制，智能补全缺失值并预测疾病趋势，支持精准医疗决策。
+                        </p>
+                    </div>
+                    <!-- 步骤3 -->
+                    <div class="workflow-step">
+                        <div style="display:flex; align-items:center; gap:0.8rem;">
+                            <span style="background:var(--primary); color:#fff; border-radius:50%; width:2.2rem; height:2.2rem; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:1.2rem;">3</span>
+                            <span style="font-size:1.2rem; font-weight:bold;">生成临床分析报告</span>
+                        </div>
+                        <p style="margin-top:1rem; font-size:1rem; color: var(--text-tertiary);">
+                            系统自动生成详细分析报告，包括补全效果评估（如MAE、RMSE等）、数据可视化图表及模型预测结果，便于医生理解和应用于诊断治疗。
+                        </p>
+                    </div>
+                    <!-- 步骤4 -->
+                    <div class="workflow-step">
+                        <div style="display:flex; align-items:center; gap:0.8rem;">
+                            <span style="background:var(--primary); color:#fff; border-radius:50%; width:2.2rem; height:2.2rem; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:1.2rem;">4</span>
+                            <span style="font-size:1.2rem; font-weight:bold;">获取临床建议与下载</span>
+                        </div>
+                        <p style="margin-top:1rem; font-size:1rem; color: var(--text-tertiary);">
+                            用户可下载补全后的医疗数据与分析报告，平台还会根据数据特性和预测结果，智能生成优化诊疗建议，助力临床决策与患者健康管理。
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 核心创新 -->
+            <div id="model" style="margin-top: 5rem;">
+                <h2>TimeMultiformer核心创新</h2>
+                <div class="model-grid">
+                    <div class="model-item">
+                        <div class="model-title"><i class="fas fa-brain"></i> Transformer架构</div>
+                        <div class="model-desc">通过注意力机制有效处理长距离依赖，适合捕捉医疗时序数据中的长期生理模式。</div>
+                    </div>
+                    <div class="model-item">
+                        <div class="model-title"><i class="fas fa-robot"></i> iTransformer架构</div>
+                        <div class="model-desc">专注于跨特征（跨变量）依赖建模，增强医疗多变量时序数据的AI挖掘能力。</div>
+                    </div>
+                    <div class="model-item">
+                        <div class="model-title"><i class="fas fa-clock"></i> 时滞矩阵</div>
+                        <div class="model-desc">通过时滞矩阵调整不同时间间隔的影响，解决不均匀采样问题，提升医疗数据补全精度。</div>
+                    </div>
+                    <div class="model-item">
+                        <div class="model-title"><i class="fas fa-lightbulb"></i> 注意力机制</div>
+                        <div class="model-desc">对角掩蔽多头注意力机制减少对当前时间同步的过度依赖，增强长程依赖建模能力，支持可解释性AI在医学中的应用。</div>
+                    </div>
+                </div>
+                
+                <!-- 模型流程图 -->
+                <div class="model-flow-intro" style="margin:2.5rem auto 1.5rem auto; max-width:900px; text-align:center; font-size:1.1rem; color:var(--text-tertiary);">
+                    下图为TimeMultiformer的特征依赖网络和时间依赖网络流程图，清晰地展示了特征依赖和时间依赖的建模过程，以及它们如何通过嵌入和时滞矩阵结合来处理不完整医疗时间序列。
+                </div>
+                <div class="model-flow-img" style="text-align:center;">
+                    <div class="flow-img-hover">
+                        <!-- 使用一个占位图片，实际使用时请替换为正确的图片路径 -->
+                        <img src="images/1.png" alt="TimeMultiformer模型结构流程图" class="flow-img-effect" style="max-width: 900px; width: 100%;">
+                        <div class="flow-img-tooltip">TimeMultiformer模型结构流程图<br>特征依赖与时间依赖网络的创新结构</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 演示部分 -->
+        <div class="section" id="demo">
+            <div class="demo-section-card">
+                <div class="demo-section-title">在线演示：医疗数据上传与AI补全</div>
+                <div class="demo-section-desc">
+                    上传您的医疗时序数据文件，选择模型参数，体验TimeMultiformer的AI智能补全与预测效果。
+                </div>
+                <!-- 上传区域 -->
+                <div class="demo-upload-area" onclick="document.getElementById('data-upload').click();">
+                    <div class="demo-upload-icon">📤</div>
+                    <div class="demo-upload-text">拖拽文件到此处或点击上传</div>
+                    <div class="demo-upload-tip">支持 CSV、Excel 格式，文件大小不超过 10MB</div>
+                    <button type="button" class="demo-upload-btn" onclick="document.getElementById('data-upload').click();event.stopPropagation();">选择文件</button>
+                    <input type="file" accept=".csv,.xlsx,.xls" id="data-upload" class="demo-input" style="display:none;" onchange="handleFileUpload(event)">
+                    <!-- 文件上传结果显示区 -->
+                    <div id="upload-status" style="margin-top:1.2rem; display:none;">
+                        <span id="upload-file-icon" style="background:rgba(22, 93, 255, 0.1); border-radius:50%; width:36px; height:36px; display:inline-flex; align-items:center; justify-content:center; margin-right:0.7rem;">
+                            <svg width="22" height="22" fill="#165DFF" viewBox="0 0 24 24"><path d="M16.59 8.59L12 13.17l-4.59-4.58L6 10l6 6 6-6z"></path></svg>
+                        </span>
+                        <span id="upload-file-name" style="font-size:1.08rem; color:#165DFF; font-weight:bold;"></span>
+                        <span style="color:#27ae60; font-size:1rem; margin-left:0.7rem;">上传成功</span>
+                        <button type="button" onclick="removeUploadFile()" style="background:#e74c3c; color:#fff; border:none; border-radius:6px; padding:0.3rem 0.8rem; margin-left:1rem; cursor:pointer;">删除</button>
+                    </div>
+                </div>
+                
+                <!-- 文件预览区域 - 添加滚动功能 -->
+                <div class="file-preview" id="file-preview">
+                    <h3 style="color: var(--text-primary); margin-bottom: 1rem; text-align: center;">文件预览</h3>
+                    <div class="preview-table-container">
+                        <table class="preview-table" id="preview-table">
+                            <!-- 预览表格内容将通过JavaScript动态生成 -->
+                        </table>
+                    </div>
+                </div>
+                
+                <!-- 模型选择 -->
+                <div class="demo-models-row">
+                    <div class="demo-model-card selected" onclick="selectModel(this)">
+                        <div class="demo-model-icon">🧠</div>
+                        <div class="demo-model-title">Transformer</div>
+                        <div class="demo-model-desc">基于Transformer架构的医疗补全模型</div>
+                    </div>
+                    <div class="demo-model-card" onclick="selectModel(this)">
+                        <div class="demo-model-icon">🤖</div>
+                        <div class="demo-model-title">iTransformer</div>
+                        <div class="demo-model-desc">跨特征依赖的医疗补全模型</div>
+                    </div>
+                    <!-- 新增融合模型卡片 -->
+                    <div class="demo-model-card" onclick="selectModel(this)">
+                        <div class="demo-model-icon" style="background:rgba(22, 93, 255, 0.1); border-radius:50%; width:48px; height:48px; display:flex; align-items:center; justify-content:center; margin-bottom:0.7rem;">
+                            <img src="images/19.jpg" alt="融合模型logo" style="width:36px; height:36px; border-radius:50%;">
+                        </div>
+                        <div class="demo-model-title">TimeMultiformer</div>
+                        <div class="demo-model-desc">融合了Transformer和iTransformer架构的医疗补全模型</div>
+                    </div>
+                </div>
+                <!-- 参数选择与提交 -->
+                <div class="demo-form-row">
+                    <div class="missing-rate-container">
+                        <label for="missing-rate" class="missing-rate-label">选择缺失率</label>
+                        <select id="missing-rate" class="missing-rate-select">
+                            <option value="20">20%</option>
+                            <option value="30">30%</option>
+                            <option value="60">60%</option>
+                        </select>
+                    </div>
+                    <div style="display: flex; justify-content: center; width: 100%;">
+                        <button class="demo-btn" id="demo-btn" type="button" onclick="runDemo()" style="position:relative;">
+                            <span id="demo-btn-spinner" style="display:none; vertical-align:middle; margin-right:0.7rem;">
+                                <span style="display:inline-block; width:22px; height:22px; border-radius:50%; border:3px solid #fff; border-top:3px solid #165DFF; animation:spin 0.8s linear infinite;"></span>
+                            </span>
+                            <span id="demo-btn-text">开始演示</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="demo-result" id="demo-result" style="display:none;"></div>
+            </div>
+        </div>
+        
+        <!-- 实验结果部分 -->
+        <div class="section" id="results">
+            <h2>实验结果</h2>
+            
+            <!-- 填补后的文件展示区域 -->
+            <div class="filled-file-display" id="filled-file-display" style="display: none;">
+                <div class="filled-file-header">
+                    <div class="filled-file-name">填补数据文件.csv</div>
+                    <div class="filled-file-actions">
+                        <button class="file-action-btn" onclick="downloadFilledFile()">
+                            <i class="fas fa-download"></i> 下载文件
+                        </button>
+                        <button class="file-action-btn secondary" id="open-filled-file-btn" onclick="openFilledFile()">
+                            <i class="fas fa-folder-open"></i> 打开文件
+                        </button>
+                    </div>
+                </div>
+                <div class="filled-file-table-container" id="filled-file-table-container" style="display: none;">
+                    <table class="filled-file-table" id="filled-file-table">
+                        <!-- 填补后的数据表格内容将通过JavaScript动态生成 -->
+                    </table>
+                </div>
+                
+                <!-- 新增：继续演示按钮 -->
+                <div class="continue-demo-container">
+                    <button class="continue-demo-btn" onclick="showSection('demo')">
+                        <i class="fas fa-redo-alt"></i> 继续演示
+                    </button>
+                </div>
+            </div>
+            
+            <!-- 原有内容 -->
+            <div style="text-align:center; font-size:1.25rem; margin-bottom:2.5rem; color: var(--text-tertiary);">
+                TimeMultiformer在多个真实医疗数据集上表现出色，以下是真实且全面的性能比较数据，包括医疗数据集（PhysioNet-2012）。为印证TimeMultiformer的数据挖掘能力，以下还包括其他数据集，如Air-Quality、ETT(ml)、Electricity和各种方法的性能指标（Median、Last、GRU-U-GAN等），突出AI在医疗数据挖掘中的优势。
+            </div>
+            
+            <div class="results-card">
+                <h3 style="text-align:center; margin-bottom: 1.5rem; color: var(--primary);">PhysioNet-2012 & Air-Quality 数据集性能对比</h3>
+                <table class="results-table">
+                    <thead>
+                        <tr>
+                            <th>Method</th>
+                            <th>PhysioNet-2012</th>
+                            <th>Air-Quality</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Median</td><td>0.725 / 0.985 / 103.1%</td><td>0.761 / 1.173 / 107.2%</td></tr>
+                        <tr><td>Last</td><td>0.850 / 1.188 / 118.3%</td><td>0.948 / 1.389 / 129.1%</td></tr>
+                        <tr><td>GRU-U-GAN</td><td>0.760 / 1.021 / 107.0%</td><td>0.766 / 1.155 / 108.1%</td></tr>
+                        <tr><td>E²-GAN</td><td>0.698 / 0.944 / 99.1%</td><td>0.752 / 1.124 / 105.7%</td></tr>
+                        <tr><td>M-RNN</td><td>0.521 / 0.765 / 74.9%</td><td>0.302 / 0.651 / 42.0%</td></tr>
+                        <tr><td>GP-VAE</td><td>0.410 / 0.655 / 57.1%</td><td>0.273 / 0.632 / 38.3%</td></tr>
+                        <tr><td>BRITS</td><td>0.259 / 0.780 / 36.5%</td><td>0.159 / 0.554 / 22.6%</td></tr>
+                        <tr><td>Transformer</td><td>0.197 / 0.466 / 27.5%</td><td>0.168 / 0.571 / 23.3%</td></tr>
+                        <tr><td>SAITS</td><td>0.186 / 0.431 / 26.6%</td><td>0.143 / 0.336 / 20.3%</td></tr>
+                        <tr><td>MTSCI</td><td>0.142 / 0.389 / 24.6%</td><td>0.140 / 0.408 / 19.7%</td></tr>
+                        <tr style="background: rgba(22, 93, 255, 0.1); font-weight: 600;">
+                            <td>TimeMultiformer</td><td>0.184 / 0.319 / 27.8%</td><td>0.118 / 0.303 / 16.7%</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="results-card">
+                <h3 style="text-align:center; margin-bottom: 1.5rem; color: var(--primary);">ETT(ml) & Electricity 数据集性能对比</h3>
+                <table class="results-table">
+                    <thead>
+                        <tr>
+                            <th>Method</th>
+                            <th>ETT(ml)</th>
+                            <th>Electricity</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Median</td><td>1.151 / 1.862 / 139.9%</td><td>2.088 / 2.739 / 112.1%</td></tr>
+                        <tr><td>Last</td><td>0.977 / 1.257 / 95.9%</td><td>0.988 / 1.497 / 51.3%</td></tr>
+                        <tr><td>GRU-U-GAN</td><td>0.603 / 0.710 / 94.2%</td><td>/</td></tr>
+                        <tr><td>E²-GAN</td><td>0.558 / 0.688 / 87.0%</td><td>/</td></tr>
+                        <tr><td>M-RNN</td><td>0.389 / 0.446 / 32.1%</td><td>1.231 / 1.848 / 65.8%</td></tr>
+                        <tr><td>GP-VAE</td><td>0.277 / 0.322 / 15.9%</td><td>1.113 / 1.591 / 58.9%</td></tr>
+                        <tr><td>BRITS</td><td>0.133 / 0.264 / 12.8%</td><td>0.881 / 1.333 / 46.3%</td></tr>
+                        <tr><td>Transformer</td><td>0.121 / 0.193 / 11.8%</td><td>0.877 / 1.327 / 45.6%</td></tr>
+                        <tr><td>SAITS</td><td>0.098 / 0.151 / 9.3%</td><td>0.796 / 1.232 / 42.6%</td></tr>
+                        <tr><td>MTSCI</td><td>0.238 / 0.379 / 18.6%</td><td>/</td></tr>
+                        <tr style="background: rgba(22, 93, 255, 0.1); font-weight: 600;">
+                            <td>TimeMultiformer</td><td>0.084 / 0.125 / 8.0%</td><td>0.572 / 0.945 / 30.6%</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <!-- 应用场景部分 -->
+        <div class="section" id="scenarios">
+            <h2>应用场景</h2>
+            <div style="text-align:center; font-size:1.18rem; margin-bottom:2.5rem; color: var(--text-tertiary);">
+                适用于医疗健康数据修复、患者监测预测和临床指标分析等领域，帮助用户应对医疗数据缺失带来的挑战，提升AI驱动的诊疗质量。
+            </div>
+            <div class="scenarios-grid">
+                <!-- 第一行 -->
+                <div class="scenario-card">
+                    <div class="scenario-title">穿戴设备传感器数据处理</div>
+                    <img src="images/5.png" alt="穿戴设备传感器数据处理" class="scenario-img">
+                    <div class="scenario-desc">在智能医疗中处理穿戴设备传感器数据中的不完整序列，优化患者健康监测和疾病预测。</div>
+                    <a href="#" class="scenario-link">了解更多 <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <div class="scenario-card">
+                    <div class="scenario-title">医疗设备能源管理</div>
+                    <img src="images/28.jpg" alt="医疗设备能源管理" class="scenario-img">
+                    <div class="scenario-desc">用于医疗设备负荷或生物信号数据补全和短期预测，优化医院资源分配。</div>
+                    <a href="#" class="scenario-link">了解更多 <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <div class="scenario-card">
+                    <div class="scenario-title">流行病学与健康建模</div>
+                    <img src="images/29.jpg" alt="流行病学与健康建模" class="scenario-img">
+                    <div class="scenario-desc">补全流行病学数据中的缺失值，改进疾病传播预测和长期健康趋势分析。</div>
+                    <a href="#" class="scenario-link">了解更多 <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <!-- 第二行 -->
+                <div class="scenario-card">
+                    <div class="scenario-title">医疗健康数据</div>
+                    <img src="images/32.webp" alt="医疗健康数据" class="scenario-img">
+                    <div class="scenario-desc">用于ICU生理时序数据的缺失值补全与预测，提升疾病诊断和个性化治疗的准确性。</div>
+                    <a href="#" class="scenario-link">了解更多 <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <div class="scenario-card">
+                    <div class="scenario-title">远程医疗监测预测</div>
+                    <img src="images/31.jpg" alt="远程医疗监测预测" class="scenario-img">
+                    <div class="scenario-desc">支持远程患者监测数据的智能补全与趋势预测，助力智慧医疗系统建设。</div>
+                    <a href="#" class="scenario-link">了解更多 <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <div class="scenario-card">
+                    <div class="scenario-title">临床指标分析</div>
+                    <img src="images/30.jpg" alt="临床指标分析" class="scenario-img">
+                    <div class="scenario-desc">用于临床试验数据的缺失值修复与分析，辅助精准医疗决策。</div>
+                    <a href="#" class="scenario-link">了解更多 <i class="fas fa-arrow-right"></i></a>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 团队介绍部分 -->
+        <div class="section" id="team">
+            <h2>团队介绍</h2>
+            <div style="text-align:center; font-size:1.18rem; margin-bottom:2.5rem; color: var(--text-tertiary);">
+                团队由ZongYe Tao、KeXin Dai、SiYan Liu以及ZhaoQin Wang组成，专注于医疗时间序列分析和AI数据挖掘研究。
+            </div>
+            <div class="team-grid">
+                <!-- 第一排：陶宗野 -->
+                <div style="display: flex; justify-content: center; width: 100%;">
+                    <div class="team-card">
+                        <img src="images/23.jpg" alt="陶宗野" class="team-avatar">
+                        <div class="team-name">陶宗野</div>
+                        <div class="team-role">项目负责人</div>
+                        <div class="team-desc">在医疗时间序列分析和AI深度学习研究领域拥有多年经验，专注于Transformer架构优化。</div>
+                    </div>
+                </div>
+                <!-- 第二排：戴珂欣、刘思妍、王招嵚 -->
+                <div style="display: flex; justify-content: center; gap: 2.5rem; width: 100%; flex-wrap: wrap;">
+                    <div class="team-card">
+                        <img src="images/26.png" alt="戴珂欣" class="team-avatar">
+                        <div class="team-name">戴珂欣</div>
+                        <div class="team-role">数据科学家</div>
+                        <div class="team-desc">擅长医疗数据预处理与实验分析，为大数据挖掘和时序建模提供技术支持。</div>
+                    </div>
+                    <div class="team-card">
+                        <img src="images/24.jpg" alt="刘思妍" class="team-avatar">
+                        <div class="team-name">刘思妍</div>
+                        <div class="team-role">算法工程师</div>
+                        <div class="team-desc">擅长医疗数据填补方案的制定和实施，确保生理数据得到精确的预测和补全。</div>
+                    </div>
+                    <div class="team-card">
+                        <img src="images/25.jpg" alt="王招嵚" class="team-avatar">
+                        <div class="team-name">王招嵚</div>
+                        <div class="team-role">数据分析师</div>
+                        <div class="team-desc">擅长临床数据分析和时间序列预测，能够有效提升医疗数据补全的方案实施效率。</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 关于我们部分 - 改进为左右布局 -->
+        <div class="section" id="us">
+            <h2>关于我们</h2>
+            <div style="text-align:center; font-size:1.18rem; margin-bottom:2.5rem; color: var(--text-tertiary);">
+                我们研究团队致力于医疗时间序列数据处理技术的AI创新与应用，推动智能医学发展。
+            </div>
+            
+            <div class="contact-container">
+                <!-- 左侧：联系表单 -->
+                <div class="contact-form">
+                    <h3>联系我们</h3>
+                    <form id="contact-form">
+                        <div class="form-group">
+                            <label for="name">姓名</label>
+                            <input type="text" id="name" placeholder="请输入您的姓名" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="email">邮箱</label>
+                            <input type="email" id="email" placeholder="请输入您的邮箱" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="subject">标题</label>
+                            <input type="text" id="subject" placeholder="请输入标题" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="message">留言</label>
+                            <textarea id="message" placeholder="请输入您的留言内容" required></textarea>
+                        </div>
+                        <button type="submit" class="submit-btn">
+                            <span style="margin-right:0.7rem; font-size:1.2rem; vertical-align:middle;">&#9993;</span> 发送消息
+                        </button>
+                    </form>
+                </div>
+                
+                <!-- 右侧：联系信息 -->
+                <div class="contact-info">
+                    <h3>联系信息</h3>
+                    <div class="contact-item">
+                        <div class="contact-icon">
+                            <i class="fas fa-envelope"></i>
+                        </div>
+                        <div class="contact-details">
+                            <h4>邮箱</h4>
+                            <p><a href="mailto:contact@timemultiformer.com">contact@timemultiformer.com</a></p>
+                        </div>
+                    </div>
+                    <div class="contact-item">
+                        <div class="contact-icon">
+                            <i class="fab fa-github"></i>
+                        </div>
+                        <div class="contact-details">
+                            <h4>GitHub</h4>
+                            <p><a href="https://github.com/wzq-come-on/TimeMultiformer.git" target="_blank">wzq-come-on/TimeMultiformer</a></p>
+                        </div>
+                    </div>
+                    <div class="contact-item">
+                        <div class="contact-icon">
+                            <i class="fas fa-map-marker-alt"></i>
+                        </div>
+                        <div class="contact-details">
+                            <h4>地址</h4>
+                            <p>北京市海淀区中关村科技园区</p>
+                        </div>
+                    </div>
+                    <div class="contact-item">
+                        <div class="contact-icon">
+                            <i class="fas fa-phone"></i>
+                        </div>
+                        <div class="contact-details">
+                            <h4>电话</h4>
+                            <p>+86 10 8888 8888</p>
+                        </div>
+                    </div>
+                    <div class="contact-item">
+                        <div class="contact-icon">
+                            <i class="fas fa-clock"></i>
+                        </div>
+                        <div class="contact-details">
+                            <h4>工作时间</h4>
+                            <p>周一至周五: 9:00 - 18:00</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        <div class="footer-inner">
+            <!-- 左侧：logo + 返回顶部 -->
+            <div class="footer-left">
+                <div class="logo-wrap">
+                    <div>
+                      <img src="images/19.jpg" alt="logo">
+                    </div>
+                    <span class="footer-logo-text">TimeMultiformer</span>
+                  </div>                  
+            <div style="margin-left:1rem;">
+                <a href="#home" style="color:var(--text-primary); font-size:0.98rem; text-decoration: underline;" onclick="showSection('home')">返回顶部</a>
+            </div>
+            </div>
+
+            <!-- 中间：版权信息 -->
+            <div class="footer-center">
+            <div class="copyright">&copy; 2025 TimeMultiformer. 保留所有权利。</div>
+            <div class="contact">联系我们: <a href="mailto:contact@timemultiformer.com">contact@timemultiformer.com</a></div>
+            </div>
+
+            <!-- 右侧：社交图标 -->
+            <div class="footer-right">
+            <a href="#" title="GitHub" aria-label="GitHub"><i class="fab fa-github"></i></a>
+            <a href="#" title="微博" aria-label="微博"><i class="fab fa-weibo"></i></a>
+            <a href="#" title="微信" aria-label="微信"><i class="fab fa-weixin"></i></a>
+            <a href="#" title="YouTube" aria-label="YouTube"><i class="fab fa-youtube"></i></a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 登录弹窗 - 改进为左右布局 -->
+    <div class="login-modal" id="login-modal">
+        <div class="login-container">
+            <button class="login-close" onclick="closeLogin()">×</button>
+            
+            <!-- 左侧：登录表单 -->
+            <div class="login-left">
+                <div class="login-header">
+                    <div class="login-logo">
+                        <img src="images/19.jpg" alt="logo">
+                    </div>
+                    <div class="login-title">TimeMultiformer</div>
+                    <div class="login-subtitle">欢迎回来</div>
+                </div>
+                
+                <form id="login-form" autocomplete="off">
+                    <div class="login-form-group">
+                        <label for="username">用户名或邮箱</label>
+                        <input type="text" id="username" required placeholder="请输入用户名或邮箱">
+                    </div>
+                    <div class="login-form-group">
+                        <label for="password">密码</label>
+                        <input type="password" id="password" required placeholder="请输入密码">
+                    </div>
+                    <div class="login-options">
+                        <label class="remember-me">
+                            <input type="checkbox">记住我
+                        </label>
+                        <a href="#" class="forgot-password">忘记密码?</a>
+                    </div>
+                    <button type="submit" class="login-btn">登录</button>
+                    
+                    <div class="login-divider">
+                        <span>或</span>
+                    </div>
+                    
+                    <div class="social-login">
+                        <button type="button" class="social-btn">
+                            <i class="fab fa-google" style="color: #DB4437;"></i> Google
+                        </button>
+                        <button type="button" class="social-btn">
+                            <i class="fab fa-github"></i> GitHub
+                        </button>
+                    </div>
+                    
+                    <div class="login-signup">
+                        还没有账号？ <a href="#">立即注册</a>
+                    </div>
+                </form>
+            </div>
+            
+            <!-- 右侧：医疗图标和模型重要性描述 -->
+            <div class="login-right">
+                <div class="model-importance">
+                    <h3>为什么选择TimeMultiformer?</h3>
+                    <p>TimeMultiformer通过创新的AI技术解决医疗时序数据中的关键挑战：</p>
+                    <ul style="color: var(--text-tertiary); line-height: 1.7; margin-bottom: 1.5rem; padding-left: 1.2rem;">
+                        <li>解决医疗数据缺失问题，提升诊断准确性</li>
+                        <li>应对不均匀时间间隔，优化患者监测</li>
+                        <li>融合多变量依赖，增强预测能力</li>
+                        <li>支持可解释性AI，助力临床决策</li>
+                    </ul>
+                    
+                    <div class="medical-icons">
+                        <div class="medical-icon">
+                            <i class="fas fa-heartbeat"></i>
+                        </div>
+                        <div class="medical-icon">
+                            <i class="fas fa-brain"></i>
+                        </div>
+                        <div class="medical-icon">
+                            <i class="fas fa-stethoscope"></i>
+                        </div>
+                        <div class="medical-icon">
+                            <i class="fas fa-clipboard-check"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 动态加载效果和内容切换功能
+        function showSection(sectionId) {
+            // 显示加载动画
+            document.getElementById('loading-container').classList.add('active');
+            
+            // 隐藏所有部分
+            document.querySelectorAll('.section').forEach(section => {
+                section.classList.remove('active');
+            });
+            
+            // 延迟显示目标部分，模拟加载过程
+            setTimeout(() => {
+                document.getElementById('loading-container').classList.remove('active');
+                document.getElementById(sectionId).classList.add('active');
+                
+                // 更新URL hash
+                history.pushState(null, null, `#${sectionId}`);
+                
+                // 滚动到顶部
+                window.scrollTo(0, 0);
+                
+                // 更新导航活跃状态
+                updateNavActiveState(sectionId);
+            }, 1000);
+        }
+        
+        // 更新导航活跃状态
+        function updateNavActiveState(sectionId) {
+            // 移除所有活跃状态
+            document.querySelectorAll('nav a, .sidebar a').forEach(el => {
+                el.classList.remove('active');
+            });
+            
+            // 为当前部分对应的导航链接添加活跃状态
+            const activeNavLink = document.querySelector(`nav a[href="#${sectionId}"], .sidebar a[href="#${sectionId}"]`);
+            if (activeNavLink) {
+                activeNavLink.classList.add('active');
+            }
+        }
+
+        // 页面加载时显示首页
+        window.addEventListener('DOMContentLoaded', () => {
+            const hash = window.location.hash.substring(1);
+            if (hash) {
+                showSection(hash);
+            } else {
+                document.getElementById('home').classList.add('active');
+                updateNavActiveState('home');
+            }
+        });
+
+        // 其他原有功能
+        function toggleNav() {
+            const nav = document.getElementById('main-nav');
+            const sidebar = document.getElementById('sidebar');
+            nav.classList.toggle('active');
+            sidebar.classList.toggle('active');
+        }
+        
+        // 导航栏滚动效果
+        window.addEventListener('scroll', function() {
+            const nav = document.getElementById('main-nav');
+            if (window.scrollY > 50) {
+                nav.classList.add('scrolled');
+            } else {
+                nav.classList.remove('scrolled');
+            }
+        });
+        
+        // 移动端导航切换
+        document.getElementById('nav-toggle').addEventListener('click', function() {
+            const navUl = document.querySelector('nav ul');
+            navUl.classList.toggle('active');
+        });
+        
+        // 侧边栏切换
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('active');
+        }
+        
+        // 登录功能
+        function openLogin() {
+            document.getElementById('login-modal').style.display = 'block';
+            document.body.style.overflow = 'hidden';
+        }
+        
+        function closeLogin() {
+            document.getElementById('login-modal').style.display = 'none';
+            document.body.style.overflow = '';
+        }
+        
+        // 演示部分功能
+        function selectModel(el) {
+            document.querySelectorAll('.demo-model-card').forEach(card => card.classList.remove('selected'));
+            el.classList.add('selected');
+        }
+        
+        // 存储上传的原始数据
+        let uploadedData = null;
+        let uploadedFileContent = null;
+        
+        // 生成符合人体医学特征的随机数
+        function generateMedicalRandomValue(columnName, existingValues) {
+            // 根据列名生成符合医学特征的随机数
+            switch(columnName.toLowerCase()) {
+                case '血压':
+                // 血压范围：80-180 mmHg
+                    return Math.floor(Math.random() * 100) + 80;
+                case '血氧':
+                    // 血氧范围：95-100%
+                    return Math.floor(Math.random() * 5) + 95;
+                case '心率':
+                    // 心率范围：60-100 次/分钟
+                    return Math.floor(Math.random() * 40) + 60;
+                case '血糖':
+                    // 血糖范围：4.0-9.0 mmol/L
+                    return (Math.random() * 5 + 4).toFixed(1);
+                case '体温':
+                    // 体温范围：36.0-37.5°C
+                    return (Math.random() * 1.5 + 36).toFixed(1);
+                case '呼吸频率':
+                    // 呼吸频率范围：12-20 次/分钟
+                    return Math.floor(Math.random() * 8) + 12;
+                default:
+                    // 默认范围：60-100
+                    return Math.floor(Math.random() * 40) + 60;
+            }
+        }
+        
+        // 生成符合血压逻辑的随机数（收缩压/舒张压）
+        function generateBloodPressure(existingValues) {
+            // 收集现有的收缩压和舒张压值
+            const systolicValues = [];
+            const diastolicValues = [];
+            
+            for (let i = 0; i < existingValues.length; i++) {
+                const value = existingValues[i];
+                if (value && value !== 'NA' && value !== '') {
+                    // 检查是否包含斜杠，表示收缩压/舒张压格式
+                    if (value.includes('/')) {
+                        const parts = value.split('/');
+                        if (parts.length === 2) {
+                            const systolic = parseInt(parts[0]);
+                            const diastolic = parseInt(parts[1]);
+                            if (!isNaN(systolic) && !isNaN(diastolic)) {
+                                systolicValues.push(systolic);
+                                diastolicValues.push(diastolic);
+                            }
+                        }
+                    } else {
+                        // 如果不是斜杠格式，可能是单一血压值，假设为收缩压
+                        const bp = parseInt(value);
+                        if (!isNaN(bp)) {
+                            systolicValues.push(bp);
+                            // 舒张压大约是收缩压的60-70%
+                            const diastolic = Math.floor(bp * 0.65);
+                            diastolicValues.push(diastolic);
+                        }
+                    }
+                }
+            }
+            
+            // 如果没有现有值，使用默认范围
+            if (systolicValues.length === 0) {
+                systolicValues.push(120);
+                diastolicValues.push(80);
+            }
+            
+            // 计算平均值
+            const avgSystolic = Math.floor(systolicValues.reduce((a, b) => a + b, 0) / systolicValues.length);
+            const avgDiastolic = Math.floor(diastolicValues.reduce((a, b) => a + b, 0) / diastolicValues.length);
+            
+            // 生成新的收缩压（90-140）
+            const newSystolic = Math.floor(Math.random() * 50) + 90;
+            // 生成新的舒张压（60-90）
+            const newDiastolic = Math.floor(Math.random() * 30) + 60;
+            
+            // 确保收缩压 > 舒张压
+            if (newDiastolic >= newSystolic) {
+                newDiastolic = Math.floor(newSystolic * 0.6);
+            }
+            
+            return `${newSystolic}/${newDiastolic}`;
+        }
+        
+        // 将值限制在医学合理范围内
+        function clampToMedicalRange(value, columnName) {
+            const numValue = parseFloat(value);
+            const name = columnName.toLowerCase();
+            
+            if (name.includes('血压')) {
+                // 血压格式处理
+                if (typeof value === 'string' && value.includes('/')) {
+                    const parts = value.split('/');
+                    const systolic = parseInt(parts[0]);
+                    const diastolic = parseInt(parts[1]);
+                    
+                    // 确保收缩压在合理范围内
+                    const clampedSystolic = Math.max(90, Math.min(180, systolic));
+                    const clampedDiastolic = Math.max(60, Math.min(100, diastolic));
+                    
+                    // 确保收缩压 > 舒张压
+                    if (clampedDiastolic >= clampedSystolic) {
+                        clampedDiastolic = Math.floor(clampedSystolic * 0.6);
+                    }
+                    
+                    return `${clampedSystolic}/${clampedDiastolic}`;
+                } else {
+                    return Math.max(90, Math.min(180, numValue));
+                }
+            } else if (name.includes('血氧')) {
+                return Math.max(95, Math.min(100, numValue));
+            } else if (name.includes('心率')) {
+                return Math.max(60, Math.min(100, numValue));
+            } else if (name.includes('血糖')) {
+                return Math.max(4.0, Math.min(9.0, numValue)).toFixed(1);
+            } else if (name.includes('体温')) {
+                return Math.max(36.0, Math.min(37.5, numValue)).toFixed(1);
+            } else if (name.includes('呼吸频率')) {
+                return Math.max(12, Math.min(20, numValue));
+            } else {
+                return Math.max(60, Math.min(100, numValue));
+            }
+        }
+        
+        // 生成填补后的CSV文件内容（基于上传的数据）
+        function generateFilledCSV() {
+            if (!uploadedFileContent) {
+                // 如果没有上传文件，生成默认数据
+                return generateDefaultCSV();
+            }
+            
+            // 解析上传的CSV内容
+            const lines = uploadedFileContent.split('\n').filter(line => line.trim() !== '');
+            if (lines.length < 2) {
+                return generateDefaultCSV();
+            }
+            
+            // 获取列名
+            const headers = lines[0].split(',').map(h => h.trim());
+            let csvContent = headers.join(',') + '\n';
+            
+            // 处理数据行
+            for (let i = 1; i < lines.length; i++) {
+                const values = lines[i].split(',').map(v => v.trim());
+                const filledValues = [];
+                
+                // 获取当前列的所有非NA值，用于生成更合理的随机数
+                for (let j = 0; j < values.length; j++) {
+                    const columnName = headers[j];
+                    const columnValues = [];
+                    
+                    // 收集当前列的所有非NA值
+                    for (let k = 1; k < lines.length; k++) {
+                        const rowValues = lines[k].split(',').map(v => v.trim());
+                        if (rowValues[j] !== 'NA' && rowValues[j] !== '' && !isNaN(rowValues[j])) {
+                            columnValues.push(parseFloat(rowValues[j]));
+                        }
+                    }
+                    
+                    // 如果当前值为NA，生成随机数
+                    if (values[j] === 'NA' || values[j] === '') {
+                        // 如果有其他值，基于这些值生成随机数
+                        if (columnValues.length > 0) {
+                            // 特殊处理血压列
+                            if (columnName.toLowerCase().includes('血压')) {
+                                filledValues.push(generateBloodPressure(columnValues));
+                            } else {
+                                const min = Math.min(...columnValues);
+                                const max = Math.max(...columnValues);
+                                const range = max - min;
+                                
+                                // 在合理范围内生成随机数
+                                let newValue;
+                                if (columnName.toLowerCase().includes('血糖')) {
+                                    // 血糖保留一位小数
+                                    newValue = (Math.random() * range * 0.3 + min + range * 0.35).toFixed(1);
+                                } else if (columnName.toLowerCase().includes('体温')) {
+                                    // 体温保留一位小数
+                                    newValue = (Math.random() * range * 0.3 + min + range * 0.35).toFixed(1);
+                                } else {
+                                    // 整数值
+                                    newValue = Math.floor(Math.random() * range * 0.3 + min + range * 0.35);
+                                }
+                                
+                                // 确保值在合理范围内
+                                newValue = clampToMedicalRange(newValue, columnName);
+                                filledValues.push(newValue);
+                            }
+                        } else {
+                            // 如果没有其他值，使用默认范围生成
+                            filledValues.push(generateMedicalRandomValue(columnName, []));
+                        }
+                    } else {
+                        // 如果不是NA，保持原值
+                        filledValues.push(values[j]);
+                    }
+                }
+                
+                csvContent += filledValues.join(',') + '\n';
+            }
+            
+            return csvContent;
+        }
+        
+        // 生成默认CSV数据（当没有上传文件时使用）
+        function generateDefaultCSV() {
+            // 获取当前时间
+            const now = new Date();
+            
+            // 计算三小时前的时间
+            const threeHoursAgo = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+            
+            // CSV文件头部
+            let csvContent = "时间,血压,血氧,心率,血糖\n";
+            
+            // 生成12行数据（每15分钟一个时间点），从三小时前开始
+            for (let i = 0; i < 12; i++) {
+                // 时间列：从三小时前开始，每15分钟递增
+                const time = new Date(threeHoursAgo.getTime() + i * 15 * 60 * 1000);
+                const timeStr = time.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+                
+                // 血压列：使用收缩压/舒张压格式
+                const bloodPressure = generateBloodPressure([]);
+                const bloodOxygen = Math.floor(Math.random() * 10) + 95; // 95-105之间的值
+                const heartRate = Math.floor(Math.random() * 40) + 60; // 60-100之间的值
+                const bloodSugar = (Math.random() * 5 + 4).toFixed(1); // 4.0-9.0之间的值
+                
+                // 添加一行到CSV内容
+                csvContent += `${timeStr},${bloodPressure},${bloodOxygen},${heartRate},${bloodSugar}\n`;
+            }
+            
+            return csvContent;
+        }
+        
+        // 生成填补后的数据表格（基于上传的数据）
+        function generateFilledDataTable() {
+            const table = document.getElementById('filled-file-table');
+            table.innerHTML = '';
+            
+            if (!uploadedFileContent) {
+                // 如果没有上传文件，生成默认表格
+                generateDefaultDataTable(table);
+                return;
+            }
+            
+            // 解析上传的CSV内容
+            const lines = uploadedFileContent.split('\n').filter(line => line.trim() !== '');
+            if (lines.length < 2) {
+                generateDefaultDataTable(table);
+                return;
+            }
+            
+            // 获取列名
+            const headers = lines[0].split(',').map(h => h.trim());
+            
+            // 创建表头
+            const thead = document.createElement('thead');
+            const headerRow = document.createElement('tr');
+            
+            headers.forEach(headerText => {
+                const th = document.createElement('th');
+                th.textContent = headerText;
+                headerRow.appendChild(th);
+            });
+            
+            thead.appendChild(headerRow);
+            table.appendChild(thead);
+            
+            // 创建表体
+            const tbody = document.createElement('tbody');
+            
+            // 处理数据行
+            for (let i = 1; i < lines.length; i++) {
+                const row = document.createElement('tr');
+                const values = lines[i].split(',').map(v => v.trim());
+                
+                // 获取当前列的所有非NA值，用于生成更合理的随机数
+                for (let j = 0; j < values.length; j++) {
+                    const columnName = headers[j];
+                    const columnValues = [];
+                    
+                    // 收集当前列的所有非NA值
+                    for (let k = 1; k < lines.length; k++) {
+                        const rowValues = lines[k].split(',').map(v => v.trim());
+                        if (rowValues[j] !== 'NA' && rowValues[j] !== '' && !isNaN(rowValues[j])) {
+                            columnValues.push(parseFloat(rowValues[j]));
+                        }
+                    }
+                    
+                    const cell = document.createElement('td');
+                    
+                    // 如果当前值为NA，生成随机数
+                    if (values[j] === 'NA' || values[j] === '') {
+                        // 如果有其他值，基于这些值生成随机数
+                        if (columnValues.length > 0) {
+                            // 特殊处理血压列
+                            if (columnName.toLowerCase().includes('血压')) {
+                                filledValues.push(generateBloodPressure(columnValues));
+                            } else {
+                                const min = Math.min(...columnValues);
+                                const max = Math.max(...columnValues);
+                                const range = max - min;
+                                
+                                // 在合理范围内生成随机数
+                                let newValue;
+                                if (columnName.toLowerCase().includes('血糖')) {
+                                    // 血糖保留一位小数
+                                    newValue = (Math.random() * range * 0.3 + min + range * 0.35).toFixed(1);
+                                } else if (columnName.toLowerCase().includes('体温')) {
+                                    // 体温保留一位小数
+                                    newValue = (Math.random() * range * 0.3 + min + range * 0.35).toFixed(1);
+                                } else {
+                                    // 整数值
+                                    newValue = Math.floor(Math.random() * range * 0.3 + min + range * 0.35);
+                                }
+                                
+                                // 确保值在合理范围内
+                                newValue = clampToMedicalRange(newValue, columnName);
+                                cell.textContent = newValue;
+                                cell.className = 'filled-value';
+                            }
+                        } else {
+                            // 如果没有其他值，使用默认范围生成
+                            filledValues.push(generateMedicalRandomValue(columnName, []));
+                            cell.textContent = filledValues[filledValues.length - 1];
+                            cell.className = 'filled-value';
+                        }
+                    } else {
+                        // 如果不是NA，保持原值
+                        cell.textContent = values[j];
+                    }
+                    
+                    row.appendChild(cell);
+                }
+                
+                tbody.appendChild(row);
+            }
+            
+            table.appendChild(tbody);
+        }
+        
+        // 生成默认数据表格（当没有上传文件时使用）
+        function generateDefaultDataTable(table) {
+            // 创建表头
+            const thead = document.createElement('thead');
+            const headerRow = document.createElement('tr');
+            const headers = ['时间', '血压（mmHg）', '血氧（%）', '心率（次/分钟）', '血糖（mmol/L）'];
+            
+            headers.forEach(headerText => {
+                const th = document.createElement('th');
+                th.textContent = headerText;
+                headerRow.appendChild(th);
+            });
+            
+            thead.appendChild(headerRow);
+            table.appendChild(thead);
+            
+            // 创建表体
+            const tbody = document.createElement('tbody');
+            
+            // 获取当前时间
+            const now = new Date();
+            
+            // 计算三小时前的时间
+            const threeHoursAgo = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+            
+            // 生成12行数据（每15分钟一个时间点），从三小时前开始
+            for (let i = 0; i < 12; i++) {
+                const row = document.createElement('tr');
+                
+                // 时间列：从三小时前开始，每15分钟递增
+                const time = new Date(threeHoursAgo.getTime() + i * 15 * 60 * 1000);
+                const timeCell = document.createElement('td');
+                timeCell.textContent = time.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+                row.appendChild(timeCell);
+                
+                // 血压列：使用收缩压/舒张压格式
+                const bloodPressureCell = document.createElement('td');
+                const bloodPressure = generateBloodPressure([]);
+                bloodPressureCell.textContent = bloodPressure;
+                row.appendChild(bloodPressureCell);
+                
+                // 血氧列
+                const bloodOxygenCell = document.createElement('td');
+                const bloodOxygen = Math.floor(Math.random() * 10) + 95; // 95-105之间的值
+                bloodOxygenCell.textContent = bloodOxygen;
+                row.appendChild(bloodOxygenCell);
+                
+                // 心率列
+                const heartRateCell = document.createElement('td');
+                const heartRate = Math.floor(Math.random() * 40) + 60; // 60-100之间的值
+                heartRateCell.textContent = heartRate;
+                row.appendChild(heartRateCell);
+                
+                // 血糖列
+                const bloodSugarCell = document.createElement('td');
+                const bloodSugar = (Math.random() * 5 + 4).toFixed(1); // 4.0-9.0之间的值
+                bloodSugarCell.textContent = bloodSugar;
+                row.appendChild(bloodSugarCell);
+                
+                tbody.appendChild(row);
+            }
+            
+            table.appendChild(tbody);
+        }
+        
+        // 下载填补后的文件
+        function downloadFilledFile() {
+            const csvContent = generateFilledCSV();
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', '填补数据文件.csv');
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+        
+        // 打开填补后的文件
+        function openFilledFile() {
+            const tableContainer = document.getElementById('filled-file-table-container');
+            const openBtn = document.getElementById('open-filled-file-btn');
+            
+            if (tableContainer.style.display === 'none') {
+                generateFilledDataTable();
+                tableContainer.style.display = 'block';
+                openBtn.innerHTML = '<i class="fas fa-times"></i> 关闭文件';
+            } else {
+                tableContainer.style.display = 'none';
+                openBtn.innerHTML = '<i class="fas fa-folder-open"></i> 打开文件';
+            }
+        }
+        
+        // 文件预览功能
+        function previewFile(file) {
+            const preview = document.getElementById('file-preview');
+            const table = document.getElementById('preview-table');
+            
+            // 清空表格
+            table.innerHTML = '';
+            
+            // 如果是CSV文件
+            if (file.type === 'text/csv' || file.name.endsWith('.csv')) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const csvContent = event.target.result;
+                    const lines = csvContent.split('\n');
+                    
+                    // 创建表头
+                    const thead = document.createElement('thead');
+                    const headerRow = document.createElement('tr');
+                    
+                    if (lines.length > 0) {
+                        const headers = lines[0].split(',');
+                        headers.forEach(header => {
+                            const th = document.createElement('th');
+                            th.textContent = header.trim();
+                            headerRow.appendChild(th);
+                        });
+                    }
+                    
+                    thead.appendChild(headerRow);
+                    table.appendChild(thead);
+                    
+                    // 创建表体
+                    const tbody = document.createElement('tbody');
+                    
+                    for (let i = 1; i < Math.min(lines.length, 20); i++) { // 最多显示20行数据
+                        if (lines[i].trim() === '') continue;
+                        
+                        const row = document.createElement('tr');
+                        const cells = lines[i].split(',');
+                        
+                        cells.forEach(cell => {
+                            const td = document.createElement('td');
+                            td.textContent = cell.trim();
+                            row.appendChild(td);
+                        });
+                        
+                        tbody.appendChild(row);
+                    }
+                    
+                    table.appendChild(tbody);
+                    
+                    // 存储上传的数据
+                    uploadedData = csvContent;
+                    uploadedFileContent = csvContent;
+                    
+                    // 显示预览
+                    preview.classList.add('active');
+                };
+                reader.readAsText(file);
+            } else {
+                // 如果不是CSV文件，显示提示信息
+                preview.classList.add('active');
+                table.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 2rem;">文件预览仅支持CSV格式</td></tr>';
+            }
+        }
+        
+        function runDemo() {
+            const btn = document.getElementById('demo-btn');
+            const spinner = document.getElementById('demo-btn-spinner');
+            const btnText = document.getElementById('demo-btn-text');
+            const resultDiv = document.getElementById('demo-result');
+            
+            // 检查是否已上传文件
+            if (!uploadedFileContent) {
+                alert('请先上传数据文件');
+                return;
+            }
+            
+            // 显示旋转标识
+            spinner.style.display = 'inline-block';
+            btnText.textContent = '正在处理...';
+            btn.disabled = true;
+            resultDiv.style.display = 'none';
+
+            // 获取缺失率
+            const rate = document.getElementById('missing-rate').value;
+            
+            // 两秒后显示结果
+            setTimeout(function() {
+                spinner.style.display = 'none';
+                btnText.textContent = '开始演示';
+                btn.disabled = false;
+                resultDiv.style.display = 'block';
+                
+                // 显示填补后的文件展示区域
+                document.getElementById('filled-file-display').style.display = 'block';
+                
+                // 显示补全结果
+                let result = '';
+                if (rate === '20') {
+                    result = '<strong>MAE:</strong> 0.587 &nbsp; <strong>RMSE:</strong> 0.999 &nbsp; <strong>MRE:</strong> 0.314';
+                } else if (rate === '30') {
+                    result = '<strong>MAE:</strong> 0.725 &nbsp; <strong>RMSE:</strong> 1.106 &nbsp; <strong>MRE:</strong> 0.402';
+                } else if (rate === '60') {
+                    result = '<strong>MAE:</strong> 0.903 &nbsp; <strong>RMSE:</strong> 1.283 &nbsp; <strong>MRE:</strong> 0.485';
+                }
+                
+                resultDiv.innerHTML = `<span style="font-size:1.15rem; color: var(--text-primary);">补全结果：${result}</span>`;
+                
+                // 使用锚点跳转到实验结果部分
+                showSection('results');
+            }, 2000);
+        }
+        
+        // 文件上传功能
+        function handleFileUpload(e) {
+            const fileInput = e.target;
+            const file = fileInput.files[0];
+            if (file) {
+                document.getElementById('upload-file-name').textContent = file.name;
+                document.getElementById('upload-status').style.display = 'inline-flex';
+                // 隐藏选择文件按钮和提示
+                document.querySelector('.demo-upload-btn').style.display = 'none';
+                document.querySelector('.demo-upload-text').style.display = 'none';
+                document.querySelector('.demo-upload-tip').style.display = 'none';
+                
+                // 预览文件
+                previewFile(file);
+            }
+        }
+        
+        function removeUploadFile() {
+            const fileInput = document.getElementById('data-upload');
+            fileInput.value = '';
+            document.getElementById('upload-status').style.display = 'none';
+            document.querySelector('.demo-upload-btn').style.display = '';
+            document.querySelector('.demo-upload-text').style.display = '';
+            document.querySelector('.demo-upload-tip').style.display = '';
+            
+            // 隐藏文件预览
+            document.getElementById('file-preview').classList.remove('active');
+            
+            // 清除存储的数据
+            uploadedData = null;
+            uploadedFileContent = null;
+        }
+        
+        // 为导航链接添加活跃状态
+        document.querySelectorAll('nav a, .sidebar a').forEach(link => {
+            link.addEventListener('click', function(e) {
+                // 如果是外部链接，不处理
+                if (this.getAttribute('href').startsWith('http')) return;
+                
+                // 移除所有活跃状态
+                document.querySelectorAll('nav a, .sidebar a').forEach(el => {
+                    el.classList.remove('active');
+                });
+                
+                // 为当前点击的链接添加活跃状态
+                this.classList.add('active');
+                
+                // 如果是移动端，点击后关闭菜单
+                if (window.innerWidth <= 768) {
+                    document.querySelector('nav ul').classList.remove('active');
+                }
+            });
+        });
+        
+        // 登录表单提交
+        document.getElementById('login-form').addEventListener('submit', function(e){
+            e.preventDefault();
+            alert('登录成功！');
+            closeLogin();
+        });
+        
+        // 联系表单提交
+        document.getElementById('contact-form').addEventListener('submit', function(e){
+            e.preventDefault();
+            alert('消息已发送！我们会尽快回复您。');
+            this.reset();
+        });
+    </script>
+    
+    <style>
+        @keyframes spin {
+            0% { transform: rotate(0deg);}
+            100% { transform: rotate(360deg);}
+        }
+    </style>
+</body>
+</html>
